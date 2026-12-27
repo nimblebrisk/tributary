@@ -10,8 +10,19 @@ import { generateWithin, isKnownFree, Spending } from '../src/main/spending'
 import { Store } from '../src/main/store'
 
 let root: string
+/** Every record made in a test, so saving can finish before the folder goes. */
+let opened: Spending[] = []
+const open = (now?: () => Date): Spending => {
+  const spending = new Spending(root, now)
+  opened.push(spending)
+  return spending
+}
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'tributary-spending-')) })
-afterEach(() => rm(root, { recursive: true }))
+afterEach(async () => {
+  await Promise.all(opened.map((spending) => spending.finishSaving()))
+  opened = []
+  await rm(root, { recursive: true })
+})
 
 const even = { coding: 3, reasoning: 3, math: 3, writing: 3, knowledge: 3, quick: 3 }
 const connection = (kind: ProviderKind): Connection => ({ id: kind, kind, label: kind, baseURL: '' })
@@ -58,13 +69,13 @@ describe('the monthly record', () => {
 
   it('survives a restart, and starts over each month', async () => {
     let today = new Date(2026, 11, 31, 23, 59)
-    const spending = new Spending(root, () => today)
+    const spending = open(() => today)
     await spending.load()
     for (let i = 0; i < 20; i++) spending.add(opus, 'Anthropic', { input: 10, output: 1 }, 0.5)
     spending.add(member('custom', 'x'), 'Other', { input: 1, output: 1 }, null)
     await spending.finishSaving()
 
-    const again = new Spending(root, () => today)
+    const again = open(() => today)
     await again.load()
     expect(again.summary()).toMatchObject({ month: '2026-12', total: 10, entries: [{ name: 'claude-opus-5-6', cost: 10, input: 200, output: 20, unpriced: 0 }, { cost: 0, unpriced: 1 }] })
     expect([again.hasReached(10), again.hasReached(10.01), again.hasReached(null)]).toEqual([true, false, false])
@@ -73,7 +84,7 @@ describe('the monthly record', () => {
   })
   it('sets an unreadable file aside', async () => {
     await writeFile(join(root, 'spending.json'), '{')
-    const spending = new Spending(root)
+    const spending = open()
     await spending.load()
     expect(spending.summary().total).toBe(0)
     expect(await readFile(join(root, 'spending.json.unreadable'), 'utf8')).toBe('{')
@@ -91,7 +102,7 @@ describe('counting and limiting requests', () => {
     generateWithin(provider(generate), connection(kind), member(kind, model), spending, () => limit, request(extra))
 
   it('stops between steps once the limit is reached, without losing what was finished', async () => {
-    const spending = new Spending(root)
+    const spending = open()
     let steps = 0
     const work = async (r: GenerateRequest): Promise<void> => {
       for (let i = 0; i < 3; i++) { r.onStep!(); steps++; r.onUsage!(million) }
@@ -106,7 +117,7 @@ describe('counting and limiting requests', () => {
     await expect(run('custom', 'x', work, spending, 50)).rejects.toMatchObject({ kind: 'limit' })
   })
   it('estimates what a stopped answer cost, but not one that was turned away', async () => {
-    const spending = new Spending(root)
+    const spending = open()
     const seen: unknown[] = []
     const extra = { onUsage: (usage: unknown) => seen.push(usage) }
     await expect(run('anthropic', 'claude-opus-5-6', async (r) => { r.onStep!(); r.onText!('c'.repeat(400)); throw new Error('cut off') }, spending, null, extra)).rejects.toThrow('cut off')
@@ -117,14 +128,14 @@ describe('counting and limiting requests', () => {
     expect(seen).toHaveLength(2)
   })
   it('uses the cost and model the provider reports', async () => {
-    const spending = new Spending(root)
+    const spending = open()
     await run('openrouter', 'made-up', async (r) => { r.onStep!(); r.onUsage!({ ...million, cost: 0.25 }) }, spending)
     expect(spending.summary().total).toBe(0.25)
     await run('anthropic', 'claude-opus-5-6', async (r) => { r.onStep!(); r.onUsage!({ ...million, model: 'claude-haiku-4-5' }) }, spending)
     expect(spending.summary().total).toBe(6.25)
   })
   it('says when an agent’s cost isn’t known', async () => {
-    const spending = new Spending(root)
+    const spending = open()
     await run('agent', 'default', async (r) => { r.onStep!() }, spending)
     await run('opencode', 'opencode/big-pickle', async (r) => { r.onStep!() }, spending)
     expect(spending.summary().entries.map(({ cost, unpriced }) => [cost, unpriced])).toEqual([[0, 1], [0, 0]])

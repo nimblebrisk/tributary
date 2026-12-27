@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { z } from 'zod'
 import {
   ConversationSchema, DEFAULT_SETTINGS, isActive, SettingsSchema,
@@ -11,7 +12,19 @@ import type { NewFile } from './files/attachments'
 export async function writeJson(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${crypto.randomUUID()}.tmp`
   await writeFile(temporary, JSON.stringify(value, null, 2), { mode: 0o600 })
-  await rename(temporary, path)
+  // Windows refuses for a moment if something else, such as an antivirus scan, has the file open.
+  for (let tries = 1; ; tries++) {
+    try {
+      return await rename(temporary, path)
+    } catch (error) {
+      const isBusy = ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')
+      if (!isBusy || tries === 6) {
+        await rm(temporary, { force: true })
+        throw error
+      }
+      await setTimeout(tries * 30)
+    }
+  }
 }
 
 export async function readJson(path: string): Promise<unknown> {

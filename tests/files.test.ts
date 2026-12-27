@@ -8,6 +8,8 @@ import { isPrivate } from '../src/main/files/private'
 import { fileTools } from '../src/main/files/tools'
 import { runTool } from '../src/main/providers/steps'
 
+const isWindows = process.platform === 'win32'
+
 let base: string
 let root: string
 let folder: Folder
@@ -62,6 +64,7 @@ describe('staying inside the folder', () => {
   it('refuses folders that are too broad or sensitive', async () => {
     const appData = join(base, 'config/app')
     await mkdir(appData, { recursive: true })
+    // On Windows, "/" is the drive this runs from, which may not be the one with the home folder.
     for (const path of [homedir(), '/', join(base, 'config'), appData]) await expect(checkFolder(path, appData), path).rejects.toThrow()
     await expect(checkFolder(join(base, 'gone'), appData)).rejects.toThrow(/can’t be found/)
     expect(await checkFolder(root, appData)).toBe(root)
@@ -158,7 +161,7 @@ describe('saving', () => {
     const edits = [{ path: 'run.sh', from: 'old', to: 'new' }, { path: 'deep/er/b.txt', from: null, to: 'b' }]
     await folder.replace(edits)
     expect([await disk('run.sh'), await disk('deep/er/b.txt')]).toEqual(['new', 'b'])
-    expect((await stat(join(root, 'run.sh'))).mode & 0o777).toBe(0o755)
+    if (!isWindows) expect((await stat(join(root, 'run.sh'))).mode & 0o777).toBe(0o755)
     await folder.replace(edits.map(({ path, from, to }) => ({ path, from: to, to: from })))
     expect(await disk('run.sh')).toBe('old')
     await expect(disk('deep/er/b.txt')).rejects.toThrow()
@@ -170,7 +173,8 @@ describe('saving', () => {
     await expect(folder.replace([{ path: 'a.txt', from: null, to: 'A' }])).rejects.toThrow(/a\.txt/)
     expect([await disk('a.txt'), await disk('b.txt')]).toEqual(['a', 'edited by the user'])
   })
-  it('puts everything back if one file cannot be saved', async () => {
+  // Windows has no read-only folders to try this with.
+  it.skipIf(isWindows)('puts everything back if one file cannot be saved', async () => {
     await put('project/a.txt', 'a')
     await mkdir(join(root, 'locked'))
     await chmod(join(root, 'locked'), 0o555)

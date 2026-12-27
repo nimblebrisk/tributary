@@ -45,7 +45,7 @@ describe('an agent’s copy of the folder', () => {
     await put('.gitignore', 'dist\n')
     await symlink('/etc', join(root, 'link'))
     const workspace = await checkOut()
-    expect((await readdir(workspace.dir, { recursive: true })).toSorted()).toEqual(['.gitignore', 'AGENTS.md', 'a.txt', 'old.txt', 'sub', 'sub/b.txt'])
+    expect((await readdir(workspace.dir, { recursive: true })).toSorted()).toEqual(['.gitignore', 'AGENTS.md', 'a.txt', 'old.txt', 'sub', join('sub', 'b.txt')])
     await workspace.remove()
     expect(await readdir(copies)).toEqual([])
   })

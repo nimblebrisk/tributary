@@ -20,6 +20,7 @@ const isMissing = (error: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes((e
 export async function checkFolder(path: string, appData: string): Promise<string> {
   const real = await realpath(path).catch(() => null)
   if (!real || !(await stat(real)).isDirectory()) throw new Error('That folder can’t be found. It may have been moved or unplugged.')
+  if (dirname(real) === real) throw new Error('That’s a whole drive. Pick a folder for one project instead.')
   if (inside(real, await realpath(homedir()))) {
     throw new Error('That covers your whole home folder or more. Pick a folder for one project instead.')
   }
