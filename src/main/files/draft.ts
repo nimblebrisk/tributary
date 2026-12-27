@@ -35,6 +35,25 @@ export class Draft {
     return [...this.entries].filter(([, entry]) => entry.versions.some((version) => version.by === task)).map(([path]) => path)
   }
 
+  /**
+   * What these tasks changed, leaving out everyone else's edits. If someone else edited a file
+   * in between, it appears once for each stretch.
+   */
+  changesBy(...tasks: string[]): FileChange[] {
+    const found: FileChange[] = []
+    for (const [path, { before, versions }] of this.entries) {
+      let previous = before
+      let current: FileChange | null = null
+      for (const { by, text } of versions) {
+        if (!tasks.includes(by)) current = null
+        else if (current) current.after = text
+        else found.push((current = { path, before: previous, after: text }))
+        previous = text
+      }
+    }
+    return found.filter(({ before, after }) => before !== after)
+  }
+
   /** Takes back a task's edits, except where another task has since built on them. */
   rollback(task: string): void {
     for (const [path, entry] of this.entries) {

@@ -30,6 +30,8 @@ export interface GenerateRequest {
   signal: AbortSignal
   /** Ask for JSON in this shape. Callers must still validate the text they get back. */
   schema?: { name: string; shape: z.ZodType }
+  /** Getting this right is worth a wait, so let the model think first even when it's filling in a form. */
+  careful?: boolean
   /** The provider runs these as the model asks, and returns once the model has finished. */
   tools?: Tool[]
   /** The alternative to `tools`, for agents that bring their own. */

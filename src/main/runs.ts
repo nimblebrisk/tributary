@@ -145,6 +145,7 @@ export class Runs {
       history: initial.turns.slice(0, -1),
       members: settings.members,
       maxParallel: settings.maxParallel,
+      checkWork: settings.checkWork,
       generate: this.generate
     })
     // Save before announcing the end, so the window can reload the finished conversation.

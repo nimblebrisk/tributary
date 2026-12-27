@@ -57,8 +57,9 @@ export class OllamaProvider implements Provider {
           stream: true,
           truncate: false, // Fail clearly instead of dropping part of the conversation.
           options: { num_ctx: CONTEXT },
-          // Filling in a form doesn't need long reasoning, and small computers are slow at it.
-          ...(request.schema && { format: z.toJSONSchema(request.schema.shape), think: false }),
+          ...(request.schema && { format: z.toJSONSchema(request.schema.shape) }),
+          // Filling in a form rarely needs long reasoning, and small computers are slow at it.
+          ...(request.schema && !request.careful && { think: false }),
           ...(tools && step <= MAX_STEPS && {
             tools: tools.map((tool) => ({
               type: 'function', function: { name: tool.name, description: tool.description, parameters: jsonSchema(tool) }

@@ -231,6 +231,13 @@ describe('Ollama', () => {
     expect(seen[0]).toMatchObject({ url: '/api/chat', body: { truncate: false, options: { num_ctx: 16384 } } })
     expect(seen[1]!.body.messages.slice(2)).toMatchObject([{ role: 'assistant', thinking: 'hm', tool_calls: [{ id: 'x' }] }, { role: 'tool', tool_name: 'look_up', content: 'meaning of a' }])
   })
+  it('skips thinking for simple forms, but not when care is needed', async () => {
+    const { url, seen } = await serve((_, r) => ndjson(r, [{ message: { content: '{}' } }, end]))
+    const schema = { name: 'plan', shape: z.object({ a: z.string() }) }
+    await make(url).generate(request({ schema }))
+    await make(url).generate(request({ schema, careful: true }))
+    expect(seen.map((s) => [s.body.format.type, s.body.think])).toEqual([['object', false], ['object', undefined]])
+  })
   it('explains what went wrong', async () => {
     const problems: [number, string, RegExp][] = [
       [400, 'request (12035 tokens) exceeds the available context size (4096 tokens)', /too long/],

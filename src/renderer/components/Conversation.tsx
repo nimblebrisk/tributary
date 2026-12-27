@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { isActive, type Conversation as ConversationData, type Turn } from '@shared/types'
+import { describeCheck, quoteProblem } from '../checks'
 import { useApp } from '../state'
 import { Changes } from './Changes'
 import { Flow } from './Flow'
@@ -38,6 +39,8 @@ function TurnView({ turn }: { turn: Turn }) {
   const showTask = useApp((s) => s.showTask)
   const only = turn.tasks.length === 1 ? turn.tasks[0]! : null
   const { input, output } = turn.tokens
+  // With several tasks, their cards show how each check went, so only problems need repeating here.
+  const checks = turn.tasks.filter(({ check }) => check && (check.status === 'concern' || (only && !['checking', 'fixing'].includes(check.status))))
   return (
     <article className="turn">
       <p className="prompt">{turn.prompt}</p>
@@ -60,6 +63,12 @@ function TurnView({ turn }: { turn: Turn }) {
           )}
         </div>
       )}
+      {only?.check && turn.answer && isActive(turn) && <p className="status working">{describeCheck(only)}</p>}
+      {!isActive(turn) && checks.map((task) => (
+        <p key={task.id} className={task.check!.status === 'concern' ? 'status problem' : 'status'}>
+          {!only && `${task.title}: `}{describeCheck(task)} {quoteProblem(task.check!)} {task.check!.note}
+        </p>
+      ))}
       {!isActive(turn) && turn.changes.length > 0 && <Changes turn={turn} />}
       {turn.status === 'failed' && <p className="status problem">{turn.error}</p>}
       {turn.status === 'stopped' && <p className="status">Stopped.</p>}

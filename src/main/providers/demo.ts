@@ -21,6 +21,8 @@ const PLAN = {
   ]
 }
 
+const VERDICT = { review: 'This is a simulated check.', verdict: 'good', problem: '' }
+
 const REPLIES: Record<string, string> = {
   'demo-coder':
     'This is simulated output from the demo team.\n\n```ts\nfunction pick(task: Task, team: Member[]) {\n  return team.toSorted((a, b) => b.strengths[task.skill] - a.strengths[task.skill])[0]\n}\n```\n\nWith a real AI connected, its actual work would stream in here.',
@@ -55,7 +57,8 @@ export class DemoProvider implements Provider {
   async generate(request: GenerateRequest): Promise<GenerateResult> {
     if (request.schema) {
       await sleep(this.delay * 30, undefined, { signal: request.signal })
-      return { text: JSON.stringify(PLAN), tokens: { input: 0, output: 0 }, truncated: false }
+      const reply = request.schema.name === 'plan' ? PLAN : VERDICT
+      return { text: JSON.stringify(reply), tokens: { input: 0, output: 0 }, truncated: false }
     }
     if (request.tools && request.model === 'demo-coder') {
       // Go through the real draft, so reviewing and saving can be tried without an AI.

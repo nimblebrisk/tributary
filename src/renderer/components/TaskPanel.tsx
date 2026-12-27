@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import type { Task } from '@shared/types'
+import { describeCheck } from '../checks'
 import { useLens } from '../lens'
 import { useApp } from '../state'
 import { Markdown } from './Markdown'
@@ -37,6 +38,14 @@ function Details({ task }: { task: Task }) {
           <>
             <h3>What it did</h3>
             <ol className="activity">{task.activity.map((step, i) => <li key={i}>{step}</li>)}</ol>
+          </>
+        )}
+        {task.check && (
+          <>
+            <h3>Check</h3>
+            <p>{describeCheck(task)}</p>
+            {task.check.problem && <blockquote className="found">{task.check.problem}</blockquote>}
+            {task.check.note && <p className="status">{task.check.note}</p>}
           </>
         )}
         {!answeredDirectly && <h3>Result</h3>}

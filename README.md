@@ -31,7 +31,13 @@ Once the packages are installed, `node --run dev` does the same thing without np
 2. **Assign.** Each task goes to the highest-rated model for its kind of work. Ties go to whoever has less to do.
 3. **Work.** Independent tasks run at the same time. If a model fails, the next best takes over. If a model
    *declines* a task, that is shown and not passed to another provider.
-4. **Combine.** The lead writes the final answer from the results.
+4. **Check.** When a task changes files, the next-best model for that kind of work looks for mistakes. If it finds one,
+   the task goes back once to be fixed and is checked again. The task shows the outcome, and you still decide what to save.
+5. **Combine.** The lead writes the final answer from the results.
+
+Checking adds one request to a task, or three if something is sent back. It needs a second model rated 3 or
+higher for that kind of work, and it can miss mistakes or report ones that aren't there. Very small local models start
+below 3, because the one tested missed most mistakes. Turn checking off under **Team > Strengths**.
 
 ## Working with files
 
@@ -70,7 +76,7 @@ Tributary can also give tasks to coding agents installed on your computer, over 
 ```
 src/shared/              Types, provider list and the messages between the two halves of the app
 src/main/                Runs in Node: keys, storage, network
-  orchestrator/          plan.ts, route.ts, run.ts, prompts.ts
+  orchestrator/          plan.ts, route.ts, run.ts, check.ts, prompts.ts
   providers/             One adapter per API style
   files/                 folder.ts touches the disk, draft.ts holds unsaved edits, tools.ts is what AIs can call,
                          workspace.ts makes the copies that coding agents work on
@@ -102,4 +108,5 @@ tools, and very small models make mistakes with them.
 - Coding agents send what they're given to their own providers. Some free models keep it or train on it, so check the
   model's terms before attaching a private folder.
 - What you type, and any files the AIs open in a folder you attach, goes to the providers
-  you connect, and results from one may be sent to another as part of a task.
+  you connect, and results from one may be sent to another as part of a task. Changed files are also sent to the model
+  that checks them.

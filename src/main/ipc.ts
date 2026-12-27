@@ -29,6 +29,7 @@ const ARGUMENTS = {
   setModels: z.tuple([id, z.array(modelOption).max(200)]),
   setStrengths: z.tuple([id, StrengthsSchema]),
   setLead: z.tuple([id.nullable()]),
+  setCheckWork: z.tuple([z.boolean()]),
   findOllama: z.tuple([]),
   findAgents: z.tuple([]),
   listConversations: z.tuple([]),
@@ -115,6 +116,7 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
         members: store.settings.members.map((m) => (m.id === memberId ? { ...m, strengths } : m))
       }),
     setLead: async (leadId) => store.saveSettings({ ...store.settings, leadId }),
+    setCheckWork: async (checkWork) => store.saveSettings({ ...store.settings, checkWork }),
 
     async findOllama() {
       try {

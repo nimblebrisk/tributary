@@ -35,7 +35,7 @@ export function Composer() {
             <span>{folder.split(/[\\/]/).at(-1)}</span>
             <button type="button" onClick={removeFolder} disabled={busy} aria-label="Remove folder"><X size={13} /></button>
           </span>
-          <span>{staysLocal(settings) ? 'Files stay on this computer.' : 'Files the AIs open are sent to their providers.'} You approve any changes.</span>
+          <span>{staysLocal(settings) ? 'Files stay on this computer.' : 'Files the AIs open may go to any provider on your team.'} You approve any changes.</span>
         </div>
       )}
       {hasTeam && !folder && (

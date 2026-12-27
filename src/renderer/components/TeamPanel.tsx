@@ -220,8 +220,8 @@ function ModelPicker({ connection, members }: { connection: Connection; members:
 }
 
 function Strengths() {
-  const { settings, setStrengths, setLead } = useApp()
-  const { members, leadId } = settings
+  const { settings, setStrengths, setLead, setCheckWork } = useApp()
+  const { members, leadId, checkWork } = settings
   if (members.length === 0) return <p className="muted">Add an AI first, then rate what it’s good at here.</p>
   return (
     <>
@@ -265,6 +265,16 @@ function Strengths() {
           <option value="">Automatic (best at reasoning)</option>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
+      </label>
+      <label className="lead">
+        <span>
+          <strong>Check each other’s work</strong>
+          <span className="muted">
+            When an AI changes files, another one rated 3 or higher looks for mistakes and can send it back once. It’s
+            slower, uses more tokens, and {members.length > 1 ? 'can still miss things.' : 'needs a second AI on your team.'}
+          </span>
+        </span>
+        <input type="checkbox" role="switch" checked={checkWork} onChange={(e) => void setCheckWork(e.target.checked)} />
       </label>
     </>
   )

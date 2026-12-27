@@ -120,11 +120,11 @@ export class AgentProvider implements Provider {
 
     const child = launch(program, args, dir)
     let lastWords = ''
-    child.stderr.on('data', (chunk: Buffer) => { lastWords = (lastWords + chunk.toString()).slice(-600) })
+    child.stderr.on('data', (chunk: Buffer) => { lastWords = (lastWords + chunk.toString()).slice(-4000) })
     const stopped = new Promise<never>((_, reject) => {
       child.once('error', reject)
       child.stdin.on('error', () => {}) // Writing to an agent that has closed. Its exit is reported below.
-      child.once('close', () => reject(new ProviderError('offline', `${this.label} closed unexpectedly. ${lastWords.trim().split('\n').at(-1) ?? ''}`.trim())))
+      child.once('close', () => reject(new ProviderError('offline', `${this.label} closed unexpectedly. ${reasonIn(lastWords)}`.trim())))
       // A stopped agent gets a moment to hear about it and finish what it's writing.
       signal.addEventListener('abort', () => setTimeout(() => reject(signal.reason), STOP_GRACE), { once: true })
     })
@@ -207,6 +207,10 @@ function clientFor(dir: string, handlers: Handlers): acp.ClientApp {
       return { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } }
     })
 }
+
+/** The last thing a program said that isn't part of a stack trace. */
+const reasonIn = (output: string): string =>
+  output.split('\n').map((line) => line.trim()).findLast((line) => line !== '' && !line.startsWith('at '))?.slice(0, 300) ?? ''
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 

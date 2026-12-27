@@ -1,4 +1,4 @@
-import { isAgent, MEMBER_COLORS, suggestStrengths } from '@shared/providers'
+import { isAgent, isTiny, MEMBER_COLORS, suggestStrengths } from '@shared/providers'
 import type { Connection, Member, ModelOption, Settings, Strengths } from '@shared/types'
 import { DEMO_BEST } from './providers/demo'
 
@@ -26,6 +26,7 @@ export function withModels(settings: Settings, connection: Connection, models: M
 
 /** Agents are made for coding, and take a while to start, so begin by sending them mostly that. */
 function agentStrengths(model: string): Strengths {
+  if (isTiny(model)) return suggestStrengths(model)
   return { ...suggestStrengths(model), coding: 5, reasoning: 3, quick: 1 }
 }
 

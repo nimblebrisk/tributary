@@ -37,7 +37,7 @@ export function assign(planned: PlannedTask[], members: Member[]): Task[] {
       ...task,
       memberId: chosen.id, memberName: chosen.name, color: chosen.color,
       reason: explain(task.skill, chosen, members),
-      status: 'waiting', output: '', error: null, handoffs: [], notes: [], activity: []
+      status: 'waiting', output: '', error: null, handoffs: [], notes: [], activity: [], check: null
     }
   })
 }

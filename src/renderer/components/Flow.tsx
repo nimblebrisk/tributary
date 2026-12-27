@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SKILL_INFO, type Task, type Turn } from '@shared/types'
+import { CHECK_LABEL } from '../checks'
 import { useApp } from '../state'
 
 interface Stream {
@@ -11,6 +12,15 @@ interface Stream {
 
 const STATUS: Record<Task['status'], string> = {
   waiting: 'Waiting', working: 'Working', done: 'Done', failed: 'Couldn’t finish', skipped: 'Skipped', stopped: 'Stopped'
+}
+
+function statusOf({ status, check }: Task): string {
+  return check && (status === 'working' || status === 'done') ? CHECK_LABEL[check.status] : STATUS[status]
+}
+
+function nowOf({ status, check, activity, skill }: Task): string {
+  if (status === 'working' && check?.status === 'checking') return check.memberName
+  return (status === 'working' && activity.at(-1)) || SKILL_INFO[skill].label
 }
 
 /** Groups tasks into rows, so each one sits below everything it depends on. */
@@ -89,6 +99,7 @@ export function Flow({ turn }: { turn: Turn }) {
               }}
               className="card"
               data-status={task.status}
+              data-check={task.check?.status}
               data-open={openTask?.turnId === turn.id && openTask.taskId === task.id}
               style={{ '--ink': task.color } as React.CSSProperties}
               onClick={() => showTask({ turnId: turn.id, taskId: task.id })}
@@ -96,8 +107,8 @@ export function Flow({ turn }: { turn: Turn }) {
               <span className="card-title">{task.title}</span>
               <span className="card-member" title={task.memberName}><i /><span>{task.memberName}</span></span>
               <span className="card-foot">
-                <span className="card-now">{(task.status === 'working' && task.activity.at(-1)) || SKILL_INFO[task.skill].label}</span>
-                <span className="card-status">{STATUS[task.status]}</span>
+                <span className="card-now">{nowOf(task)}</span>
+                <span className="card-status">{statusOf(task)}</span>
               </span>
             </button>
           ))}

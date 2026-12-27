@@ -53,11 +53,13 @@ export const SettingsSchema = z.object({
   members: z.array(MemberSchema),
   /** Who splits up requests and writes the final answer. null = pick automatically. */
   leadId: z.string().nullable(),
-  maxParallel: z.number().int().min(1).max(8)
+  maxParallel: z.number().int().min(1).max(8),
+  /** Have a second member check each task that changes files. */
+  checkWork: z.boolean().default(true)
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
-export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4 }
+export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4, checkWork: true }
 
 export interface ModelOption {
   id: string
@@ -78,6 +80,19 @@ export type FileChange = z.infer<typeof FileChangeSchema>
 export const ChangesStatusSchema = z.enum(['proposed', 'applied', 'undone', 'discarded', 'carried'])
 export type ChangesStatus = z.infer<typeof ChangesStatusSchema>
 
+/** What a second member made of a task's file changes. */
+export const CheckSchema = z.object({
+  /** "concern" means the problem may still be there. "skipped" means nobody could check it. */
+  status: z.enum(['checking', 'fixing', 'passed', 'fixed', 'concern', 'skipped']),
+  /** Who checked it, or '' if nobody did. */
+  memberName: z.string(),
+  /** What the checker found wrong, or '' if nothing. */
+  problem: z.string(),
+  /** Why it was skipped, or why the problem wasn't settled. */
+  note: z.string()
+})
+export type Check = z.infer<typeof CheckSchema>
+
 // Fields with a default were added later. The default lets conversations saved without them still open.
 export const TaskSchema = z.object({
   id: z.string(),
@@ -97,7 +112,9 @@ export const TaskSchema = z.object({
   handoffs: z.array(z.object({ memberName: z.string(), error: z.string() })),
   notes: z.array(z.string()),
   /** What it did with the attached folder, in order. */
-  activity: z.array(z.string()).default([])
+  activity: z.array(z.string()).default([]),
+  /** null if it changed no files, or checking is switched off. */
+  check: CheckSchema.nullable().default(null)
 })
 export type Task = z.infer<typeof TaskSchema>
 

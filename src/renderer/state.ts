@@ -54,6 +54,7 @@ interface State {
   setModels(connectionId: string, models: ModelOption[]): Promise<void>
   setStrengths(memberId: string, strengths: Strengths): Promise<void>
   setLead(memberId: string | null): Promise<void>
+  setCheckWork(on: boolean): Promise<void>
 }
 
 export const useApp = create<State>((set, get) => ({
@@ -148,7 +149,8 @@ export const useApp = create<State>((set, get) => ({
   setModels: (id, models) => get().attempt(async () => set({ settings: await unwrap(window.app.setModels(id, models)) })),
   setStrengths: (id, strengths) =>
     get().attempt(async () => set({ settings: await unwrap(window.app.setStrengths(id, strengths)) })),
-  setLead: (id) => get().attempt(async () => set({ settings: await unwrap(window.app.setLead(id)) }))
+  setLead: (id) => get().attempt(async () => set({ settings: await unwrap(window.app.setLead(id)) })),
+  setCheckWork: (on) => get().attempt(async () => set({ settings: await unwrap(window.app.setCheckWork(on)) }))
 }))
 
 export function listenForProgress(): () => void {

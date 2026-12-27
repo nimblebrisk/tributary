@@ -27,7 +27,7 @@ const handlers = {
   'session/set_config_option': ({ value }) => { text('s', `[${value}]`); return { configOptions: [] } },
   'session/prompt': async ({ sessionId, prompt }) => {
     if (log) appendFileSync(log, prompt[0].text)
-    if (mode === 'crash') { process.stderr.write('out of memory\n'); process.exit(3) }
+    if (mode === 'crash') { process.stderr.write('starting\nout of memory\n    at run (/app/x.js:1:2)\n    at main (/app/x.js:9:9)\n'); process.exit(3) }
     if (mode === 'hang') { text(sessionId, 'thinking'); return new Promise(() => {}) }
     if (mode === 'shell') {
       const answer = await ask(sessionId, { toolCallId: 'x', kind: 'execute', title: 'rm -rf /', locations: [{ path: cwd }] })

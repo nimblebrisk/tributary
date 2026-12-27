@@ -28,6 +28,7 @@ export interface Requests {
   setModels(connectionId: string, models: ModelOption[]): Settings
   setStrengths(memberId: string, strengths: Strengths): Settings
   setLead(memberId: string | null): Settings
+  setCheckWork(on: boolean): Settings
   findOllama(): { running: boolean; models: number }
   /** Which of the coding agents this app knows are installed. */
   findAgents(): ProviderKind[]
@@ -46,7 +47,7 @@ export interface Requests {
 export type RequestName = keyof Requests
 
 export const REQUEST_NAMES: RequestName[] = [
-  'getState', 'connect', 'disconnect', 'listModels', 'setModels', 'setStrengths', 'setLead',
+  'getState', 'connect', 'disconnect', 'listModels', 'setModels', 'setStrengths', 'setLead', 'setCheckWork',
   'findOllama', 'findAgents', 'listConversations', 'getConversation', 'deleteConversation', 'chooseFolder', 'send', 'stop',
   'applyChanges', 'undoChanges', 'discardChanges'
 ]

@@ -1,10 +1,11 @@
 import { applyEvent, type RunEvent } from '@shared/run'
-import type { Member, Task, Turn } from '@shared/types'
+import type { Check, Member, Task, Turn } from '@shared/types'
 import type { Draft } from '../files/draft'
 import { fileTools } from '../files/tools'
 import { ProviderError, type ChatMessage, type Checkout, type GenerateRequest, type GenerateResult } from '../providers/types'
+import { checkersFor, noCheckerNote, parseVerdict, VerdictSchema } from './check'
 import { parsePlan, PlanSchema } from './plan'
-import { DIRECT_SYSTEM, filesNote, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, TASK_SYSTEM, taskPrompt } from './prompts'
+import { CHECK_SYSTEM, checkPrompt, DIRECT_SYSTEM, filesNote, fixPrompt, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, TASK_SYSTEM, taskPrompt } from './prompts'
 import { assign, rank, type PlannedTask } from './route'
 
 export type Generate = (member: Member, request: Omit<GenerateRequest, 'model' | 'maxOutput'>) => Promise<GenerateResult>
@@ -16,6 +17,8 @@ export interface RunOptions {
   members: Member[]
   lead: Member
   maxParallel: number
+  /** Have a second member check tasks that change files. */
+  checkWork?: boolean
   /** The working copy of the attached folder, if there is one. */
   draft?: Draft | undefined
   /** Makes a private copy of the draft for an agent to work in. */
@@ -26,6 +29,8 @@ export interface RunOptions {
 }
 
 const MAX_ATTEMPTS = 3
+/** How many members to ask for a check, if the first can't give one. */
+const MAX_CHECKERS = 2
 
 /** Plans a request, runs its tasks across the team, and writes the final answer. Never throws. */
 export async function runTurn(options: RunOptions): Promise<Turn> {
@@ -72,16 +77,52 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
   }
 
   /**
+   * Has a member do a task and returns what it said. `credit` is who the draft records the edits
+   * under. `say` receives the text as it is written.
+   */
+  async function perform(
+    member: Member, id: string, direct: boolean, messages: ChatMessage[], credit: string, say?: (text: string) => void
+  ): Promise<{ text: string; notes: string[] }> {
+    const onActivity = (text: string): void => emit({ type: 'activity', id, text })
+    const result = await call(member, {
+      system: (direct ? DIRECT_SYSTEM : TASK_SYSTEM) + aboutFiles,
+      ...(draft && { tools: fileTools(draft, credit, onActivity), onActivity }),
+      ...(options.checkOut && { checkOut: () => options.checkOut!(credit) }),
+      messages,
+      ...(say && { onText: say }),
+      signal
+    })
+    let { text } = result
+    if (!text.trim()) {
+      // Some models stop as soon as the files are done, without saying so.
+      const changed = draft?.changedBy(credit) ?? []
+      if (changed.length === 0) throw new ProviderError('other', `${member.name} sent back an empty reply.`)
+      text = `Changed ${changed.join(', ')}.`
+      say?.(text)
+    }
+    const notes = [
+      ...(result.truncated ? [`${member.name} hit its length limit, so this may be cut short.`] : []),
+      ...(result.notes ?? []),
+      ...(result.servedBy ? [`Answered by ${result.servedBy} after ${member.name} declined.`] : [])
+    ]
+    return { text, notes }
+  }
+
+  const loadNow = (): Map<string, number> => new Map(members.map((m) => [m.id, turn.tasks.filter((t) => t.memberId === m.id).length]))
+
+  /**
    * Runs one task, handing it to the next-best member if the first one fails.
    * `direct` means this task is the whole job, so its text is the final answer.
    */
   async function work(id: string, direct: boolean): Promise<void> {
     const task = getTask(id)
-    const load = new Map(members.map((m) => [m.id, turn.tasks.filter((t) => t.memberId === m.id).length]))
     const assigned = members.find((member) => member.id === task.memberId)!
-    const others = rank(task.skill, members, load).filter((member) => member.id !== assigned.id)
+    const others = rank(task.skill, members, loadNow()).filter((member) => member.id !== assigned.id)
     const inputs = task.dependsOn.map(getTask)
-    const onActivity = (text: string): void => emit({ type: 'activity', id, text })
+    const messages: ChatMessage[] = [
+      ...history, { role: 'user', content: direct ? turn.prompt : taskPrompt(turn.prompt, task, inputs, turn.tasks) }
+    ]
+    const say = (text: string): void => emit(direct ? { type: 'answer-text', text } : { type: 'task-text', id, text })
 
     for (const member of [assigned, ...others].slice(0, MAX_ATTEMPTS)) {
       emit({
@@ -89,29 +130,9 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
         patch: { status: 'working', memberId: member.id, memberName: member.name, color: member.color, output: '', activity: [] }
       })
       if (direct) emit({ type: 'answer-reset' })
+      let result
       try {
-        const result = await call(member, {
-          system: (direct ? DIRECT_SYSTEM : TASK_SYSTEM) + aboutFiles,
-          ...(draft && { tools: fileTools(draft, id, onActivity), onActivity }),
-          ...(options.checkOut && { checkOut: () => options.checkOut!(id) }),
-          messages: [...history, { role: 'user', content: direct ? turn.prompt : taskPrompt(turn.prompt, task, inputs, turn.tasks) }],
-          onText: (text) => emit(direct ? { type: 'answer-text', text } : { type: 'task-text', id, text }),
-          signal
-        })
-        if (!result.text.trim()) {
-          // Some models stop as soon as the files are done, without saying so.
-          const changed = draft?.changedBy(id) ?? []
-          if (changed.length === 0) throw new ProviderError('other', `${member.name} sent back an empty reply.`)
-          const text = `Changed ${changed.join(', ')}.`
-          emit(direct ? { type: 'answer-text', text } : { type: 'task-text', id, text })
-        }
-        const notes = [
-          ...(result.truncated ? [`${member.name} hit its length limit, so this may be cut short.`] : []),
-          ...(result.notes ?? []),
-          ...(result.servedBy ? [`Answered by ${result.servedBy} after ${member.name} declined.`] : [])
-        ]
-        emit({ type: 'task', id, patch: { status: 'done', notes } })
-        return
+        result = await perform(member, id, direct, messages, id, say)
       } catch (error) {
         draft?.rollback(id)
         if (signal.aborted) throw error
@@ -119,7 +140,100 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
         const handoffs = [...getTask(id).handoffs, { memberName: member.name, error: message }]
         emit({ type: 'task', id, patch: { status: 'failed', error: message, handoffs } })
         if (error instanceof ProviderError && !error.canHandOff) return
+        continue
       }
+      emit({ type: 'task', id, patch: { notes: result.notes } })
+      try {
+        if (options.checkWork && draft && draft.changesBy(id).length > 0) {
+          await check(draft, id, direct, member, [...messages, { role: 'assistant', content: result.text }], result.text)
+        }
+      } finally {
+        // Its work is finished, even if the user stops the check.
+        emit({ type: 'task', id, patch: { status: 'done' } })
+      }
+      return
+    }
+  }
+
+  /**
+   * Has another member check a finished task's file changes, and sends them back to `author`
+   * once if there's a problem. Only throws if the user stops the turn.
+   */
+  async function check(draft: Draft, id: string, direct: boolean, author: Member, messages: ChatMessage[], reply: string): Promise<void> {
+    const task = getTask(id)
+    // Corrections are credited separately, so a failed one can be taken back without losing the original work.
+    const correction = crypto.randomUUID()
+    const set = (next: Partial<Check>): void =>
+      emit({ type: 'task', id, patch: { check: { status: 'checking', memberName: '', problem: '', note: '', ...getTask(id).check, ...next } } })
+
+    /** Returns the problem found, or '' if there is none. Throws if nobody could say. */
+    const ask = async (checkers: Member[], text: string, earlier: string): Promise<{ checker: Member; problem: string }> => {
+      const prompt = checkPrompt(turn.prompt, task, turn.tasks, text, draft.changesBy(id, correction), (path) => draft.unsaved(path), earlier)
+      let failure: unknown
+      for (const checker of checkers.slice(0, MAX_CHECKERS)) {
+        set({ status: 'checking', memberName: checker.name })
+        try {
+          const result = await call(checker, {
+            system: CHECK_SYSTEM, messages: [...history, { role: 'user', content: prompt.text }],
+            schema: { name: 'verdict', shape: VerdictSchema }, careful: true, signal
+          })
+          const problem = parseVerdict(result.text)
+          if (problem !== null) {
+            set({ note: prompt.complete ? '' : 'These changes were too long to check in full.' })
+            return { checker, problem }
+          }
+          failure = new Error(`${checker.name} didn't give a clear verdict.`)
+        } catch (error) {
+          if (signal.aborted) throw error
+          failure = error
+          if (error instanceof ProviderError && !error.canHandOff) break
+        }
+      }
+      throw failure
+    }
+
+    try {
+      const checkers = checkersFor(task.skill, author, members, loadNow())
+      if (checkers.length === 0) return set({ status: 'skipped', note: noCheckerNote(task.skill, members) })
+      let first
+      try {
+        first = await ask(checkers, reply, '')
+      } catch (error) {
+        if (signal.aborted) throw error
+        return set({ status: 'skipped', memberName: '', note: messageOf(error) })
+      }
+      const { checker, problem } = first
+      if (!problem) return set({ status: 'passed' })
+
+      set({ status: 'fixing', problem })
+      let fixed
+      try {
+        fixed = await perform(author, id, direct, [...messages, { role: 'user', content: fixPrompt(problem) }], correction)
+      } catch (error) {
+        draft.rollback(correction)
+        if (signal.aborted) throw error
+        return set({ status: 'concern', note: `${author.name} couldn't work on this. ${messageOf(error)}` })
+      }
+      if (draft.changesBy(correction).length === 0) {
+        return set({ status: 'concern', note: `${author.name} looked again and disagreed, so nothing was changed.` })
+      }
+      emit({ type: 'task', id, patch: { notes: [...new Set([...getTask(id).notes, ...fixed.notes])], ...(!direct && { output: fixed.text }) } })
+      if (direct) {
+        emit({ type: 'answer-reset' })
+        emit({ type: 'answer-text', text: fixed.text })
+      }
+      try {
+        const second = await ask([checker], fixed.text, problem)
+        if (second.problem) set({ status: 'concern', problem: second.problem, note: `${author.name} tried to fix this once.` })
+        else set({ status: 'fixed' })
+      } catch (error) {
+        if (signal.aborted) throw error
+        set({ status: 'concern', note: `${author.name} worked on this, but it couldn't be checked again. ${messageOf(error)}` })
+      }
+    } catch (error) {
+      const problem = getTask(id).check?.problem
+      set(problem ? { status: 'concern', note: 'You stopped before this was settled.' } : { status: 'skipped', memberName: '', note: 'You stopped before it was checked.' })
+      throw error
     }
   }
 
