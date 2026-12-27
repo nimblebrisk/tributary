@@ -45,6 +45,18 @@ describe('saved keys', () => {
     await expect(again.get('a')).rejects.toMatchObject({ kind: 'auth', message: expect.stringContaining('Allow access') })
     expect(await again.get('a')).toBe('my-key')
   })
+  it('never come back once replaced, even if the new one can’t be saved', async () => {
+    const secrets = new Secrets(root)
+    await secrets.set('a', 'leaked')
+    const later = new Secrets(root)
+    await later.load()
+    keychain.isAsyncEncryptionAvailable.mockResolvedValueOnce(false)
+    expect(await later.set('a', 'new')).toBe(false)
+    expect(await later.get('a')).toBe('new')
+    const again = new Secrets(root)
+    await again.load()
+    expect(await again.get('a')).toBe('')
+  })
   it('stay in memory when they can’t be stored safely', async () => {
     keychain.isAsyncEncryptionAvailable.mockResolvedValue(false)
     const secrets = new Secrets(root)

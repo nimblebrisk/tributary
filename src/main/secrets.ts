@@ -48,6 +48,8 @@ export class Secrets {
       await this.remove(connectionId)
       return true
     }
+    // First of all, forget the key this replaces. It may have been leaked, so it mustn't come back if this one can't be saved.
+    await this.remove(connectionId)
     this.memory.set(connectionId, key)
     if (!(await this.openKeychain())) return false
     this.encrypted[connectionId] = (await safeStorage.encryptStringAsync(key)).toString('base64')
