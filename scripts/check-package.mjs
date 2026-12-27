@@ -84,7 +84,7 @@ try {
   writeFileSync(picture, Buffer.from(data, 'base64'))
   // Closing the window the normal way also shows that quitting works.
   if (platform === 'darwin') app.kill()
-  else await run('window.close()')
+  else void run('window.close()').catch(() => {}) // It may be gone before it can reply.
   await until('the app to close', () => ended, 20)
   if (platform !== 'darwin' && ended !== 'code 0') throw new Error(`The app closed badly: ${ended}.`)
   console.log('It closed properly.')

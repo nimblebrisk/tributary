@@ -191,7 +191,7 @@ button, input, textarea, select, a, .team { -webkit-app-region: no-drag; }
 
 .sidebar { transition: translate 0.7s var(--settle), opacity 0.4s; @starting-style { translate: -60px 0; opacity: 0; } z-index: 10; display: flex; flex-direction: column; width: 252px; margin: 12px 0 12px 12px; padding: 14px 10px 10px; border-radius: 26px; flex: none; }
 .sidebar header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 10px 10px; }
-.app[data-platform='darwin'] .sidebar { padding-top: 40px; }
+.app[data-platform='darwin'] .sidebar { padding-top: 44px; }
 .sidebar h1 { font-size: 17px; font-weight: 680; letter-spacing: -0.02em; }
 .conversations { flex: 1; min-height: 0; overflow: hidden auto; }
 .conversations li { display: flex; align-items: center; border-radius: 12px; }
@@ -539,7 +539,7 @@ code, pre { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mo
   /* There's no room beside the window's own buttons, so go below them. */
   .toast { top: 56px; }
   .menu-button { position: absolute; top: 7px; left: 10px; z-index: 6; display: grid; }
-  .app[data-platform='darwin'] .menu-button { left: 80px; }
+  .app[data-platform='darwin'] .menu-button { top: 16px; left: 96px; }
   .column { padding-inline: 16px; }
   .composer { right: 14px; bottom: 14px; left: 14px; }
   .strengths { display: block; overflow-x: auto; }

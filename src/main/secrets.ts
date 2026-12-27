@@ -38,7 +38,8 @@ export class Secrets {
       this.memory.set(connectionId, result)
       return result
     } catch {
-      throw new ProviderError('auth', 'Your saved key couldn’t be read. Allow access if your system asks, or enter the key again under Team.')
+      this.opening = null
+      throw new ProviderError('auth', 'Your saved key couldn’t be read. Restart Tributary and allow access if your system asks, or enter the key again under Team.')
     }
   }
 
@@ -52,7 +53,13 @@ export class Secrets {
     await this.remove(connectionId)
     this.memory.set(connectionId, key)
     if (!(await this.openKeychain())) return false
-    this.encrypted[connectionId] = (await safeStorage.encryptStringAsync(key)).toString('base64')
+    try {
+      this.encrypted[connectionId] = (await safeStorage.encryptStringAsync(key)).toString('base64')
+    } catch {
+      // macOS only lets on here that the user said no.
+      this.opening = null
+      return false
+    }
     await writeJson(this.path, this.encrypted)
     return true
   }

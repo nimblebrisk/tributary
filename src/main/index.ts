@@ -38,7 +38,8 @@ function createWindow(): BrowserWindow {
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a1518' : '#e4eeee',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-    ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
+    // On a Mac, the buttons sit inside the corner of the sidebar.
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 24, y: 24 } } : { titleBarOverlay: overlay() }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true, sandbox: true, nodeIntegration: false

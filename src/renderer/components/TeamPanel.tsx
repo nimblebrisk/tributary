@@ -77,7 +77,7 @@ export function TeamPanel() {
             <div ref={page} className="tab-page">
               {!keysAreSaved && (
                 <p className="status problem">
-                  Your key couldn’t be stored securely on this system, so it’ll be forgotten when you close the app.
+                  Your key couldn’t be stored securely, so it’ll be forgotten when you close the app. If your system asked for access and you said no, restart the app and add the key again to save it.
                 </p>
               )}
               {settings.connections.map((connection) => (
