@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Bridge, Requests, Result } from '@shared/ipc'
+import type { Bridge, Requests, Result, Update } from '@shared/ipc'
 import { applyEvent } from '@shared/run'
 import {
   DEFAULT_SETTINGS, isActive,
@@ -27,6 +27,9 @@ interface State {
   settings: Settings
   keysAreSaved: boolean
   platform: string
+  version: string
+  system: string
+  update: Update | null
   conversations: ConversationSummary[]
   current: Conversation | null
   /** The folder the next message will use. */
@@ -37,6 +40,7 @@ interface State {
   progress: Record<string, 'working' | 'ready'>
   teamOpen: boolean
   sidebarOpen: boolean
+  aboutOpen: boolean
   /** The task whose full details are showing. */
   openTask: { turnId: string; taskId: string } | null
   error: string | null
@@ -47,6 +51,8 @@ interface State {
   showTeam(open: boolean): void
   showSidebar(open: boolean): void
   showTask(task: State['openTask']): void
+  showAbout(open: boolean): void
+  lookForUpdate(): Promise<void>
   dismissError(): void
   /** Shows a question, and resolves to whether the user agreed. */
   ask(question: Question): Promise<boolean>
@@ -72,6 +78,7 @@ interface State {
   setLead(memberId: string | null): Promise<void>
   setCheckWork(on: boolean): Promise<void>
   setMonthlyLimit(dollars: number | null): Promise<void>
+  setCheckForUpdates(on: boolean): Promise<void>
 }
 
 let onAnswer: ((agreed: boolean) => void) | undefined
@@ -88,6 +95,9 @@ export const useApp = create<State>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   keysAreSaved: true,
   platform: '',
+  version: '',
+  system: '',
+  update: null,
   conversations: [],
   current: null,
   folder: null,
@@ -95,6 +105,7 @@ export const useApp = create<State>((set, get) => ({
   progress: {},
   teamOpen: false,
   sidebarOpen: false,
+  aboutOpen: false,
   openTask: null,
   error: null,
   question: null,
@@ -117,6 +128,12 @@ export const useApp = create<State>((set, get) => ({
   showTeam: (teamOpen) => set({ teamOpen, openTask: null, sidebarOpen: false }),
   showSidebar: (sidebarOpen) => set({ sidebarOpen }),
   showTask: (openTask) => set({ openTask }),
+  showAbout: (aboutOpen) => set({ aboutOpen, sidebarOpen: false }),
+  // Nobody asked for this, so a problem isn't worth a message. A version found earlier stays.
+  lookForUpdate: async () => {
+    const reply = await window.app.findUpdate()
+    if (reply.ok && reply.value) set({ update: reply.value })
+  },
   dismissError: () => set({ error: null }),
   ask: (question) => {
     onAnswer?.(false)
@@ -242,7 +259,12 @@ export const useApp = create<State>((set, get) => ({
     get().attempt(async () => set({ settings: await unwrap(window.app.setStrengths(id, strengths)) })),
   setLead: (id) => get().attempt(async () => set({ settings: await unwrap(window.app.setLead(id)) })),
   setCheckWork: (on) => get().attempt(async () => set({ settings: await unwrap(window.app.setCheckWork(on)) })),
-  setMonthlyLimit: (dollars) => get().attempt(async () => set({ settings: await unwrap(window.app.setMonthlyLimit(dollars)) }))
+  setMonthlyLimit: (dollars) => get().attempt(async () => set({ settings: await unwrap(window.app.setMonthlyLimit(dollars)) })),
+  setCheckForUpdates: (on) =>
+    get().attempt(async () => {
+      const settings = await unwrap(window.app.setCheckForUpdates(on))
+      set({ settings, ...(!on && { update: null }) })
+    })
 }))
 
 export function listenForProgress(): () => void {

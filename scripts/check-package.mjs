@@ -53,8 +53,8 @@ try {
     return Boolean(button)
   })()`), 20)
 
-  const { platform, keysAreSaved } = await until('the app to be ready', () => run('window.app?.getState().then((r) => r.value)'))
-  console.log(`Opened on ${platform}. Keys ${keysAreSaved ? 'are kept safely' : 'last until the app closes'}.`)
+  const { platform, keysAreSaved, version } = await until('the app to be ready', () => run('window.app?.getState().then((r) => r.value)'))
+  console.log(`Opened version ${version} on ${platform}. Keys ${keysAreSaved ? 'are kept safely' : 'last until the app closes'}.`)
   // Test machines often ask for plain, still windows. Say so, then show the app as most people see it.
   const asked = await run(`['prefers-reduced-transparency', 'prefers-reduced-motion'].filter((name) => matchMedia('(' + name + ': reduce)').matches).join(', ')`)
   console.log(`This system asks for: ${asked || 'nothing special'}.`)

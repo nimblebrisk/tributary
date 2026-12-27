@@ -219,6 +219,10 @@ li:is(:hover, :focus-within) > .remove { display: grid; }
 li:is(:hover, :focus-within) > .progress { display: none; }
 .team-button { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 10px 12px; border-radius: 16px; background: var(--field); font-weight: 550; }
 .team-button:hover { background: var(--paper); }
+.update { margin-top: 8px; padding: 9px 12px; border-radius: 16px; background: var(--action); color: var(--on-action); font-size: 14px; font-weight: 550; text-align: center; text-decoration: none; animation: appear 0.4s; }
+.update:hover { filter: brightness(1.1); }
+.version { align-self: center; margin-top: 7px; padding: 2px 10px; border-radius: 99px; color: var(--text-soft); font-size: 12px; }
+.version:hover { background: var(--hover); color: var(--text); }
 .dots { display: flex; margin-left: auto; }
 .dots i { transition: scale 0.6s var(--bounce); @starting-style { scale: 0; } width: 14px; height: 14px; margin-left: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--glass-solid); }
 
@@ -402,6 +406,19 @@ li:is(:hover, :focus-within) > .progress { display: none; }
 .question { width: min(360px, 100%); padding: 24px 22px 20px; border-radius: 26px; text-align: center; }
 .question h2 { font-size: 17px; font-weight: 660; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .question p { margin-top: 6px; color: var(--text-soft); font-size: 14px; }
+.about { display: grid; gap: 14px; }
+.about p { margin: 0; }
+.about label { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: var(--hover); text-align: left; font-size: 14px; }
+.about label > span { display: flex; flex-direction: column; }
+.about label .muted { font-size: 13px; }
+.about .fine { font-size: 13px; }
+.about .link { color: inherit; }
+a.button:not(.primary) { color: inherit; }
+a.button { text-align: center; text-decoration: none; }
+.trouble { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 60px 24px 24px; background: var(--glass-solid); text-align: center; }
+.trouble .actions { display: flex; gap: 10px; margin-top: 8px; }
+.trouble details { width: min(620px, 100%); margin-top: 10px; color: var(--text-soft); font-size: 13px; }
+.trouble pre { max-height: 32vh; margin-top: 8px; padding: 12px; overflow: auto; border-radius: 12px; background: var(--hover); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .question > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .team > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 12px 18px; }
 .tabs { --mark-radius: 99px; z-index: 0; display: flex; padding: 3px; border-radius: 99px; background: var(--hover); }

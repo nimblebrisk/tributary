@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import { checkFolder, Folder } from '../src/main/files/folder'
 import { isPrivate } from '../src/main/files/private'
 import { fileTools } from '../src/main/files/tools'
 import { runTool } from '../src/main/providers/steps'
+import { linkFile, linkFolder } from './links'
 
 const isWindows = process.platform === 'win32'
 
@@ -31,14 +32,14 @@ describe('staying inside the folder', () => {
   it('refuses every way out', async () => {
     await put('outside/secret.txt', 'secret')
     await put('project-other/x.txt', 'x') // shares a prefix with the real folder's name
-    await symlink(join(base, 'outside'), join(root, 'link'))
-    await symlink(join(base, 'outside/secret.txt'), join(root, 'file-link'))
-    for (const path of ['../outside/secret.txt', '/etc/passwd', join(base, 'project-other/x.txt'), '..', 'a/../../outside/secret.txt', 'link/secret.txt', 'link/new.txt', 'link/deep/er/new.txt', 'file-link']) {
+    await linkFolder(join(base, 'outside'), join(root, 'link'))
+    const hasFileLink = await linkFile(join(base, 'outside/secret.txt'), join(root, 'file-link'))
+    for (const path of ['../outside/secret.txt', '/etc/passwd', join(base, 'project-other/x.txt'), '..', 'a/../../outside/secret.txt', 'link/secret.txt', 'link/new.txt', 'link/deep/er/new.txt', ...(hasFileLink ? ['file-link'] : [])]) {
       await expect(folder.locate(path), path).rejects.toThrow(/outside/)
     }
   })
   it('refuses broken links, which could create files elsewhere', async () => {
-    await symlink(join(base, 'not-there-yet.txt'), join(root, 'broken'))
+    await linkFolder(join(base, 'not-there-yet'), join(root, 'broken'))
     await expect(folder.locate('broken')).rejects.toThrow(/can't be opened/)
     await expect(folder.replace([{ path: 'broken', from: null, to: 'x' }])).rejects.toThrow()
     expect(await readdir(base)).toEqual(['project'])
@@ -58,8 +59,10 @@ describe('staying inside the folder', () => {
     }
     for (const path of ['.env.example', 'environment.ts', 'keyboard.ts', 'src/secrets-page.tsx', '.gitignore']) expect(isPrivate(path), path).toBe(false)
     await put('project/.env', 'TOKEN=1')
-    await symlink(join(root, '.env'), join(root, 'innocent.txt'))
-    await expect(folder.locate('innocent.txt')).rejects.toThrow(/private/)
+    if (await linkFile(join(root, '.env'), join(root, 'innocent.txt'))) await expect(folder.locate('innocent.txt')).rejects.toThrow(/private/)
+    await put('project/.ssh/config', 'x')
+    await linkFolder(join(root, '.ssh'), join(root, 'innocent'))
+    await expect(folder.locate('innocent/config')).rejects.toThrow(/private/)
   })
   it('refuses folders that are too broad or sensitive', async () => {
     const appData = join(base, 'config/app')
@@ -76,7 +79,7 @@ describe('listing', () => {
     for (const path of ['a.ts', 'keep.log', 'b.log', '.env', 'node_modules/x/i.js', 'dist/out.js', 'sub/c.ts', 'sub/tmp/d.ts', 'tmp/e.ts']) await put(`project/${path}`, 'x')
     await put('project/.gitignore', '*.log\n!keep.log\n/dist\n')
     await put('project/sub/.gitignore', 'tmp/\n')
-    await symlink(root, join(root, 'loop'))
+    await linkFolder(root, join(root, 'loop'))
     expect((await folder.walk()).paths).toEqual(['.gitignore', 'a.ts', 'keep.log', 'sub/.gitignore', 'sub/c.ts', 'tmp/e.ts'])
   })
 })
@@ -186,7 +189,7 @@ describe('saving', () => {
     await put('project/sub/a.txt', 'same')
     await put('outside/a.txt', 'same')
     await rm(join(root, 'sub'), { recursive: true })
-    await symlink(join(base, 'outside'), join(root, 'sub'))
+    await linkFolder(join(base, 'outside'), join(root, 'sub'))
     await expect(folder.replace([{ path: 'sub/a.txt', from: 'same', to: 'hacked' }])).rejects.toThrow(/outside/)
     expect(await readFile(join(base, 'outside/a.txt'), 'utf8')).toBe('same')
   })

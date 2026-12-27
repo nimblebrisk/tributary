@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import { AgentProvider, isAllowed } from '../src/main/providers/agent'
 import type { GenerateRequest, Usage } from '../src/main/providers/types'
 import { withModels } from '../src/main/team'
 import { DEFAULT_SETTINGS, type Connection } from '../src/shared/types'
+import { linkFolder } from './links'
 
 let base: string
 let root: string
@@ -43,7 +44,7 @@ describe('an agent’s copy of the folder', () => {
   it('leaves out secrets, ignored files, links and agent settings', async () => {
     for (const path of ['.env', 'dist/x.js', 'opencode.json', '.opencode/plugin/x.js', 'sub/.claude/settings.json', 'sub/b.txt', 'AGENTS.md']) await put(path, 'x')
     await put('.gitignore', 'dist\n')
-    await symlink('/etc', join(root, 'link'))
+    await linkFolder(tmpdir(), join(root, 'link'))
     const workspace = await checkOut()
     expect((await readdir(workspace.dir, { recursive: true })).toSorted()).toEqual(['.gitignore', 'AGENTS.md', 'a.txt', 'old.txt', 'sub', join('sub', 'b.txt')])
     await workspace.remove()

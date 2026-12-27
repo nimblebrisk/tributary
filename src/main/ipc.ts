@@ -17,6 +17,8 @@ import type { Secrets } from './secrets'
 import { generateWithin, isKnownFree, limitMessage, type Spending } from './spending'
 import type { Store } from './store'
 import { checkServerURL, withModels, withoutConnection } from './team'
+import { describeSystem } from './trouble'
+import { findUpdate } from './updates'
 
 const id = z.string().min(1).max(300)
 const modelOption = z.object({ id, name: z.string().min(1).max(120), maxOutput: z.number().int().positive().nullable(), images: z.boolean().optional() })
@@ -36,6 +38,8 @@ const ARGUMENTS = {
   setCheckWork: z.tuple([z.boolean()]),
   getSpending: z.tuple([]),
   setMonthlyLimit: z.tuple([z.number().min(0.01).max(1_000_000).nullable()]),
+  findUpdate: z.tuple([]),
+  setCheckForUpdates: z.tuple([z.boolean()]),
   findOllama: z.tuple([]),
   findAgents: z.tuple([]),
   listConversations: z.tuple([]),
@@ -99,7 +103,10 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
   }
 
   const handlers: Handlers = {
-    getState: async () => ({ settings: store.settings, keysAreSaved: secrets.isPersistent, platform: process.platform }),
+    getState: async () => ({
+      settings: store.settings, keysAreSaved: secrets.isPersistent, platform: process.platform,
+      version: app.getVersion(), system: describeSystem()
+    }),
 
     async connect({ kind, label, baseURL, apiKey, command = '' }) {
       const info = PROVIDERS[kind]
@@ -140,6 +147,9 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
     setCheckWork: async (checkWork) => store.saveSettings({ ...store.settings, checkWork }),
     getSpending: async () => spending.summary(),
     setMonthlyLimit: async (monthlyLimit) => store.saveSettings({ ...store.settings, monthlyLimit }),
+
+    findUpdate: async () => (store.settings.checkForUpdates ? findUpdate(app.getVersion()) : null),
+    setCheckForUpdates: async (checkForUpdates) => store.saveSettings({ ...store.settings, checkForUpdates }),
 
     async findOllama() {
       try {

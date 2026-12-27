@@ -7,6 +7,7 @@ import type { Runs } from './runs'
 import { Secrets } from './secrets'
 import { Spending } from './spending'
 import { Store } from './store'
+import { explainFailedStart, watchForCrashes } from './trouble'
 
 // Chromium only looks for the system keychain on desktops it recognises. On others, such as
 // niri, Sway or Hyprland, it would fall back to storing keys unprotected, so ask for it by name.
@@ -45,12 +46,14 @@ function createWindow(): BrowserWindow {
   })
   created.once('ready-to-show', () => created.show())
 
-  // Links open in the user's browser; the app window itself never navigates away.
+  // Links open in the user's browser; the app window itself never navigates away, only reloads.
   created.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  created.webContents.on('will-navigate', (event) => event.preventDefault())
+  created.webContents.on('will-navigate', (event) => {
+    if (event.url !== created.webContents.getURL()) event.preventDefault()
+  })
   return created
 }
 
@@ -71,6 +74,7 @@ async function start(): Promise<void> {
   await Promise.all([store.load(), secrets.load(), spending.load(), rm(workspaces, { recursive: true, force: true })])
 
   window = createWindow()
+  watchForCrashes(window)
   runs = registerRequests(store, secrets, spending, window.webContents, workspaces)
   loadWindow(window)
 
@@ -103,5 +107,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   // Not awaited at the top level: Electron waits for this module to finish before it is ready.
-  void app.whenReady().then(start)
+  void app.whenReady().then(start).catch(async (error) => {
+    await explainFailedStart(error)
+    app.exit(1)
+  })
 }

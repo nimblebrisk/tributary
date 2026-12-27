@@ -32,7 +32,8 @@ Once the packages are installed, `node --run dev` does the same thing without np
 2. Push a tag with the same version, such as `v0.2.0`.
 3. GitHub tests the app on Windows, macOS and Linux, builds the installers, and opens each finished app to check that it
    works. Then it puts the installers in a draft release. Pictures of each window are kept with the run for five days.
-4. Look it over and publish the draft from the Releases page.
+4. Look it over and publish the draft from the Releases page. People who already have the app are then told about it,
+   unless you mark it as a pre-release.
 
 To build and check without making a release, start **Release** by hand from the Actions page. The ARM
 versions for Windows and Linux are built but not opened.
@@ -175,6 +176,8 @@ tools, and very small models make mistakes with them.
   storage, keys are kept in memory only and forgotten when the app closes.
 - Conversations are stored on your computer, unencrypted, in the app's data folder. They include the before and after
   text of any files that were changed. Attached files are kept beside them, and deleted along with the conversation.
+- The app asks GitHub whether there's a newer version when it opens, and once a day. Nothing about you is included,
+  though GitHub sees your internet address, as any website does. Click the version number in the sidebar to turn it off.
 - Coding agents send what they're given to their own providers. Some free models keep it or train on it, so check the
   model's terms before attaching a private folder.
 - What you type, any files you attach to a message, and any files the AIs open in a folder you attach, goes to the providers

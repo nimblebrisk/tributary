@@ -17,7 +17,12 @@ export interface AppState {
   /** False when the system has no secure key storage; keys then last only until the app closes. */
   keysAreSaved: boolean
   platform: string
+  version: string
+  /** The system's name, version and processor, for problem reports. */
+  system: string
 }
+
+export interface Update { version: string; url: string }
 
 /** Every request the window can make. Channel names are the keys of this interface. */
 export interface Requests {
@@ -32,6 +37,9 @@ export interface Requests {
   /** What this month has cost so far. */
   getSpending(): SpendingSummary
   setMonthlyLimit(dollars: number | null): Settings
+  /** A newer version, if there is one and the user wants to hear about it. */
+  findUpdate(): Update | null
+  setCheckForUpdates(on: boolean): Settings
   findOllama(): { running: boolean; models: number }
   /** Which of the coding agents this app knows are installed. */
   findAgents(): ProviderKind[]
@@ -59,7 +67,7 @@ export type RequestName = keyof Requests
 
 export const REQUEST_NAMES: RequestName[] = [
   'getState', 'connect', 'disconnect', 'listModels', 'setModels', 'setStrengths', 'setLead', 'setCheckWork',
-  'getSpending', 'setMonthlyLimit',
+  'getSpending', 'setMonthlyLimit', 'findUpdate', 'setCheckForUpdates',
   'findOllama', 'findAgents', 'listConversations', 'getConversation', 'deleteConversation',
   'renameConversation', 'searchConversations', 'chooseFolder', 'addFile', 'getImage', 'send', 'redo', 'stop',
   'applyChanges', 'undoChanges', 'discardChanges'

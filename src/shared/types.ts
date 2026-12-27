@@ -59,11 +59,12 @@ export const SettingsSchema = z.object({
   /** Have a second member check each task that changes files. */
   checkWork: z.boolean().default(true),
   /** Dollars. Paid models stop for the rest of the month once this is reached. */
-  monthlyLimit: z.number().positive().nullable().default(null)
+  monthlyLimit: z.number().positive().nullable().default(null),
+  checkForUpdates: z.boolean().default(true)
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
-export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4, checkWork: true, monthlyLimit: null }
+export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4, checkWork: true, monthlyLimit: null, checkForUpdates: true }
 
 export interface ModelOption {
   id: string

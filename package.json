@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-only",
+  "author": "nimblebrisk",
   "desktopName": "tributary.desktop",
   "homepage": "https://github.com/nimblebrisk/tributary",
   "description": "Many AI models, one answer.",

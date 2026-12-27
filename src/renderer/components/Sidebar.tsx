@@ -7,8 +7,8 @@ import { useGlide, useMarker } from '../motion'
 import { unwrap, useApp } from '../state'
 
 export function Sidebar() {
-  const { conversations, current, settings, sidebarOpen } = useApp()
-  const { newConversation, showTeam } = useApp()
+  const { conversations, current, settings, sidebarOpen, version, update } = useApp()
+  const { newConversation, showTeam, showAbout } = useApp()
   const [search, setSearch] = useState('')
   const results = useSearch(search)
   const lens = useLens<HTMLElement>({ radius: 26, rim: 30, bend: 46, blur: 1.6 })
@@ -38,6 +38,8 @@ export function Sidebar() {
           {settings.members.slice(0, 6).map((m) => <i key={m.id} style={{ background: m.color }} title={m.name} />)}
         </span>
       </button>
+      {update && <a className="update" href={update.url} target="_blank" rel="noreferrer">Get version {update.version}</a>}
+      <button className="version" onClick={() => showAbout(true)} title={`About ${APP_NAME}`}>Version {version}</button>
     </nav>
   )
 }
