@@ -33,7 +33,7 @@ jobs:
         include:
           - { system: linux, runner: ubuntu-latest }
           - { system: windows, runner: windows-latest }
-          - { system: mac, runner: macos-latest }
+          - { system: mac, runner: macos-26-intel }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
@@ -66,12 +66,10 @@ jobs:
           node scripts/check-package.mjs "$LOCALAPPDATA/Programs/tributary/Tributary.exe" windows.png
       - name: Install and open the app (Mac)
         if: matrix.system == 'mac'
-        run: |
-          hdiutil attach -quiet -mountpoint /tmp/tributary dist/*-mac.dmg
-          cp -R /tmp/tributary/Tributary.app /Applications/
-          codesign --verify --deep --strict /Applications/Tributary.app
-          lipo -archs /Applications/Tributary.app/Contents/MacOS/Tributary
-          node scripts/check-package.mjs /Applications/Tributary.app/Contents/MacOS/Tributary mac.png
+        run: bash scripts/check-mac.sh dist/*-mac.dmg mac-intel.png
+      - uses: actions/upload-artifact@v7
+        if: matrix.system == 'mac'
+        with: { name: mac-installer, path: dist/*-mac.dmg, retention-days: 1, compression-level: 0 }
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -83,3 +81,21 @@ jobs:
         run: |
           shopt -s nullglob
           gh release upload "$GITHUB_REF_NAME" --clobber dist/*.dmg dist/*.exe dist/*.AppImage dist/*.deb
+
+  # The Mac app holds a version for each kind of chip. The build opened the Intel one, so this opens the other.
+  # It's separate because GitHub sometimes has no Apple-chip Macs free, which shouldn't hold up the installers.
+  apple-chip:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/download-artifact@v8
+        with: { name: mac-installer, path: dist }
+      - run: bash scripts/check-mac.sh dist/*-mac.dmg mac-apple-chip.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: pictures-apple-chip, path: '*.png', if-no-files-found: ignore, retention-days: 5 }

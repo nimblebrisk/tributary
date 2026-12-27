@@ -34,8 +34,8 @@ Once the packages are installed, `node --run dev` does the same thing without np
    works. Then it puts the installers in a draft release. Pictures of each window are kept with the run for five days.
 4. Look it over and publish the draft from the Releases page.
 
-To build and check without making a release, start **Release** by hand from the Actions page. ARM versions, and the
-Intel half of the Mac app, are built but not opened.
+To build and check without making a release, start **Release** by hand from the Actions page. The ARM
+versions for Windows and Linux are built but not opened.
 
 Nothing is signed with a paid certificate, so Windows and macOS warn people the first time. A certificate would be set
 up in `electron-builder.yml`. Until then, macOS may also ask for permission to use saved keys after each update.
