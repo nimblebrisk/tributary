@@ -55,6 +55,10 @@ try {
 
   const { platform, keysAreSaved } = await until('the app to be ready', () => run('window.app?.getState().then((r) => r.value)'))
   console.log(`Opened on ${platform}. Keys ${keysAreSaved ? 'are kept safely' : 'last until the app closes'}.`)
+  // Test machines often ask for plain, still windows. Say so, then show the app as most people see it.
+  const asked = await run(`['prefers-reduced-transparency', 'prefers-reduced-motion'].filter((name) => matchMedia('(' + name + ': reduce)').matches).join(', ')`)
+  console.log(`This system asks for: ${asked || 'nothing special'}.`)
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] })
   await click('Try the demo')
   await until('the message box', () => run(`(() => { const box = document.querySelector('.composer textarea'); box?.focus(); return Boolean(box) })()`))
   await send('Input.insertText', { text: 'Explain and code a small example' })
