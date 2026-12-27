@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { TokenCount } from '@shared/prices'
 import type { ModelOption } from '@shared/types'
 
 export interface ImageFile {
@@ -40,6 +41,14 @@ export interface Checkout {
   remove(): Promise<void>
 }
 
+/** What one step of a request used. */
+export interface Usage extends TokenCount {
+  /** Dollars, if the provider says. Otherwise it's worked out from the tokens. */
+  cost?: number | null | undefined
+  /** The model that did the work, if it isn't the one that was asked for. */
+  model?: string | undefined
+}
+
 export interface GenerateRequest {
   model: string
   system: string
@@ -57,11 +66,13 @@ export interface GenerateRequest {
   /** Reports what an agent did with its own tools. */
   onActivity?: (text: string) => void
   onText?: (text: string) => void
+  /** Called before each step. Throws if there shouldn't be another. */
+  onStep?: () => void
+  onUsage?: (usage: Usage) => void
 }
 
 export interface GenerateResult {
   text: string
-  tokens: { input: number; output: number }
   /** The reply hit the model's length limit. */
   truncated: boolean
   /** Set when the provider answered with a different model than the one requested. */
@@ -76,7 +87,7 @@ export interface Provider {
   generate(request: GenerateRequest): Promise<GenerateResult>
 }
 
-export type ProviderErrorKind = 'auth' | 'billing' | 'rate' | 'refused' | 'missing' | 'offline' | 'other'
+export type ProviderErrorKind = 'auth' | 'billing' | 'rate' | 'refused' | 'missing' | 'offline' | 'limit' | 'other'
 
 /** A provider failure with a message written for the person using the app. */
 export class ProviderError extends Error {

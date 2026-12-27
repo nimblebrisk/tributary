@@ -8,7 +8,7 @@ import { KNOWN_AGENTS, RULED_AGENT } from '../agents/known'
 import { findProgram, launch, shutDown, splitCommand, type AgentProcess } from '../agents/launch'
 import { FileProblem } from '../files/folder'
 import { Reply } from './steps'
-import { ProviderError, withoutImages, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { ProviderError, withoutImages, type GenerateRequest, type GenerateResult, type Provider, type Usage } from './types'
 
 const START_TIMEOUT = 60_000
 const STOP_GRACE = 1000
@@ -30,6 +30,8 @@ interface Handlers {
   onText?(text: string): void
   onTool?(call: ToolCall): void
   onBlocked?(what: string): void
+  /** Dollars so far, if the agent keeps count. */
+  onCost?(dollars: number): void
 }
 
 /**
@@ -76,6 +78,7 @@ export class AgentProvider implements Provider {
   private async prompt(request: GenerateRequest, dir: string, canEdit: boolean): Promise<GenerateResult> {
     const reply = new Reply(request.onText)
     let blocked: string | null = null
+    let cost: number | undefined
     const handlers: Handlers = {
       canEdit,
       onText: (text) => reply.add(text),
@@ -84,7 +87,8 @@ export class AgentProvider implements Provider {
         const text = call.status === 'completed' ? describe(call, dir) : null
         if (text) request.onActivity?.(text)
       },
-      onBlocked: (what) => { blocked = what }
+      onBlocked: (what) => { blocked = what },
+      onCost: (dollars) => { cost = dollars }
     }
     return this.withSession(dir, handlers, request.signal, async ({ context, id, model, takesImages }) => {
       if (!takesImages && request.messages.at(-1)?.images?.length) throw new ProviderError('other', `${this.label} can't look at images.`)
@@ -101,17 +105,20 @@ export class AgentProvider implements Provider {
           images.map(({ type, data }) => ({ type: 'image' as const, mimeType: type, data }))),
         { type: 'text', text: promptText(takesImages ? request : { ...request, messages: withoutImages(request.messages) }, canEdit) }
       ]
+      request.onStep?.()
       const { stopReason, ...rest } = await context.request('session/prompt', {
         sessionId: id, prompt
       })
       request.signal.removeEventListener('abort', cancel)
+      const usage = usageOf(rest)
+      if (usage || cost !== undefined) request.onUsage?.({ input: 0, output: 0, ...usage, cost })
       request.signal.throwIfAborted()
 
       if (stopReason === 'refusal') throw new ProviderError('refused', `${this.label} declined this request.`)
       if (stopReason === 'cancelled') {
         throw new ProviderError('other', `${this.label} stopped${blocked ? ` after it wasn't allowed to ${blocked}` : ' early'}.`)
       }
-      return { text: reply.text, tokens: usageOf(rest), truncated: stopReason !== 'end_turn' }
+      return { text: reply.text, truncated: stopReason !== 'end_turn' }
     })
   }
 
@@ -205,6 +212,7 @@ function clientFor(dir: string, handlers: Handlers): acp.ClientApp {
     .onNotification('session/update', ({ params: { update } }) => {
       if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') handlers.onText?.(update.content.text)
       if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') handlers.onTool?.(merge(update))
+      if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD') handlers.onCost?.(update.cost.amount)
     })
     .onRequest('session/request_permission', ({ params: { toolCall, options } }) => {
       const call = merge(toolCall)
@@ -283,9 +291,15 @@ function promptText({ system, messages }: GenerateRequest, canEdit: boolean): st
   ].join('\n\n')
 }
 
-/** Token counts are an extra that only some agents send. */
-function usageOf(response: object): GenerateResult['tokens'] {
-  const { usage } = response as { usage?: { inputTokens?: unknown; outputTokens?: unknown } }
-  const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0)
-  return { input: count(usage?.inputTokens), output: count(usage?.outputTokens) }
+/** Token counts are an extra that only some agents send. Cached tokens and thinking come separately. */
+function usageOf(response: object): Usage | null {
+  const { usage } = response as { usage?: Record<string, unknown> | null }
+  if (!usage) return null
+  const count = (name: string): number => {
+    const value = usage[name]
+    return typeof value === 'number' && value > 0 ? value : 0
+  }
+  const cacheRead = count('cachedReadTokens')
+  const cacheWrite = count('cachedWriteTokens')
+  return { input: count('inputTokens') + cacheRead + cacheWrite, output: count('outputTokens') + count('thoughtTokens'), cacheRead, cacheWrite }
 }

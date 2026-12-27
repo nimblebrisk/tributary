@@ -447,7 +447,7 @@ input[role='switch']:checked:not(:active)::before { translate: 18px 0; }
 .connect label { display: flex; flex-direction: column; gap: 5px; width: 100%; font-size: 14px; font-weight: 570; }
 .connect label span { display: flex; justify-content: space-between; }
 .connect a { display: inline-flex; align-items: center; gap: 4px; color: var(--action); font-weight: 500; }
-.connect input, .picker input[type='search'], .lead select { width: 100%; padding: 9px 13px; border: 0; border-radius: 11px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
+.connect input, .picker input[type='search'], .lead select, .amount input { width: 100%; padding: 9px 13px; border: 0; border-radius: 11px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); font-weight: 400; }
 
 .strengths { width: 100%; border-collapse: collapse; }
 .strengths thead th { padding: 4px 6px 8px; color: var(--text-soft); font-size: 12.5px; font-weight: 560; }
@@ -493,6 +493,23 @@ code, pre { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mo
 
 .toast { position: fixed; top: 18px; left: 50%; z-index: 40; display: flex; align-items: center; gap: 8px; max-width: min(560px, calc(100vw - 32px)); padding: 9px 9px 9px 18px; border-radius: 20px; background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--line), var(--lift); translate: -50% 0; transition: translate 0.55s var(--spring), scale 0.55s var(--spring), opacity 0.25s; @starting-style { translate: -50% -80px; scale: 0.85; opacity: 0; } }
 .presence[data-leaving] > .toast { translate: -50% -80px; scale: 0.9; opacity: 0; transition-timing-function: var(--settle); }
+
+.spent { display: flex; flex-direction: column; gap: 4px; }
+.spent > strong { font-size: 34px; font-weight: 680; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.meter { height: 9px; margin: 6px 0 4px; overflow: hidden; border-radius: 99px; background: var(--hover); }
+.meter i { display: block; height: 100%; min-width: 9px; border-radius: inherit; background: var(--action); transition: width 0.7s var(--settle), background-color 0.3s; @starting-style { width: 0; } }
+.meter[data-full] i { background: var(--problem); }
+.lead > .amount { display: flex; flex-direction: row; align-items: center; gap: 5px; flex: none; }
+.amount input { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+.lead .problem { color: var(--problem); }
+.costs li { display: flex; align-items: center; gap: 11px; padding: 10px 2px; }
+.costs li + li { border-top: 1px solid var(--line); }
+.costs i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.costs span { display: flex; flex-direction: column; min-width: 0; }
+.costs span:last-child { margin-left: auto; align-items: flex-end; flex: none; font-variant-numeric: tabular-nums; }
+.costs strong { overflow: hidden; font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
+.costs small { color: var(--text-soft); font-size: 12.5px; }
+.spending .fine { font-size: 13px; }
 
 /* ---------------------------------------------------------------- small windows and preferences */
 

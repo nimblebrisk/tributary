@@ -56,7 +56,7 @@ async function run(script: Script) {
     }
     script.signal?.throwIfAborted()
     request.onText?.(text)
-    return { text, tokens: { input: 1, output: 1 }, truncated: false }
+    return { text, truncated: false }
   }
   const start = newTurn('t', 'fix the sum', 'lead', 0, root)
   const turn = await runTurn({

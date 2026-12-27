@@ -37,6 +37,7 @@ const handlers = {
     }
     if (mode === 'edit') {
       text(sessionId, 'Looking.')
+      for (const amount of [0.01, 0.02]) update(sessionId, { sessionUpdate: 'usage_update', used: 1, size: 2, cost: { amount, currency: 'USD' } })
       const file = `${cwd}/a.txt`
       update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't', kind: 'edit', title: 'edit', status: 'pending', locations: [{ path: file }] })
       const answer = await ask(sessionId, { toolCallId: 't' })

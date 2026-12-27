@@ -7,7 +7,7 @@ import { Draft } from '../src/main/files/draft'
 import { Folder } from '../src/main/files/folder'
 import { Workspace } from '../src/main/files/workspace'
 import { AgentProvider, isAllowed } from '../src/main/providers/agent'
-import type { GenerateRequest } from '../src/main/providers/types'
+import type { GenerateRequest, Usage } from '../src/main/providers/types'
 import { withModels } from '../src/main/team'
 import { DEFAULT_SETTINGS, type Connection } from '../src/shared/types'
 
@@ -82,8 +82,10 @@ describe('an agent’s copy of the folder', () => {
 describe('talking to an agent', () => {
   it('brings its edits back for review, and reports what it did', async () => {
     const steps: string[] = []
-    const result = await fake('edit').generate(request({ model: 'a/two', checkOut, onActivity: (text) => steps.push(text) }))
-    expect(result).toMatchObject({ text: '[a/two]Looking.\n\nDone.', tokens: { input: 7, output: 3 }, truncated: false })
+    const used: Usage[] = []
+    const result = await fake('edit').generate(request({ model: 'a/two', checkOut, onActivity: (text) => steps.push(text), onUsage: (usage) => used.push(usage) }))
+    expect(result).toMatchObject({ text: '[a/two]Looking.\n\nDone.', truncated: false })
+    expect(used).toMatchObject([{ input: 7, output: 3, cost: 0.02 }])
     expect(steps).toEqual(['Edited a.txt'])
     expect(draft.changes()).toEqual([
       { path: 'a.txt', before: 'hello world\n', after: 'hello allow_once\n' }, { path: 'new.txt', before: null, after: 'new' }

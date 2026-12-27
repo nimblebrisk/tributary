@@ -14,6 +14,7 @@ import { createProvider } from './providers'
 import type { Provider } from './providers/types'
 import { Runs } from './runs'
 import type { Secrets } from './secrets'
+import { generateWithin, isKnownFree, limitMessage, type Spending } from './spending'
 import type { Store } from './store'
 import { checkServerURL, withModels, withoutConnection } from './team'
 
@@ -33,6 +34,8 @@ const ARGUMENTS = {
   setStrengths: z.tuple([id, StrengthsSchema]),
   setLead: z.tuple([id.nullable()]),
   setCheckWork: z.tuple([z.boolean()]),
+  getSpending: z.tuple([]),
+  setMonthlyLimit: z.tuple([z.number().min(0.01).max(1_000_000).nullable()]),
   findOllama: z.tuple([]),
   findAgents: z.tuple([]),
   listConversations: z.tuple([]),
@@ -53,7 +56,7 @@ const ARGUMENTS = {
 
 type Handlers = { [K in RequestName]: (...args: Parameters<Requests[K]>) => Promise<ReturnType<Requests[K]>> }
 
-export function registerRequests(store: Store, secrets: Secrets, contents: WebContents, workspaces: string): Runs {
+export function registerRequests(store: Store, secrets: Secrets, spending: Spending, contents: WebContents, workspaces: string): Runs {
   const findConnection = (connectionId: string): Connection => {
     const connection = store.settings.connections.find((c) => c.id === connectionId)
     if (!connection) throw new Error('That AI is no longer connected.')
@@ -63,11 +66,18 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
     createProvider(findConnection(connectionId), await secrets.get(connectionId), workspaces)
 
   const generate: Generate = async (member, request) =>
-    (await providerFor(member.connectionId)).generate({ ...request, model: member.model, maxOutput: member.maxOutput })
+    generateWithin(
+      await providerFor(member.connectionId), findConnection(member.connectionId), member, spending, () => store.settings.monthlyLimit,
+      { ...request, model: member.model, maxOutput: member.maxOutput }
+    )
 
   const runs = new Runs(store, generate, (message) => {
     if (!contents.isDestroyed()) contents.send(RUN_CHANNEL, message)
-  }, workspaces, (conversation) => notifyFinished(BrowserWindow.fromWebContents(contents), conversation))
+  }, workspaces, (conversation) => notifyFinished(BrowserWindow.fromWebContents(contents), conversation), () => {
+    const { monthlyLimit } = store.settings
+    if (monthlyLimit === null || !spending.hasReached(monthlyLimit)) return null
+    return { message: limitMessage(monthlyLimit), isFree: (member) => isKnownFree(findConnection(member.connectionId), member) }
+  })
 
   const waiting = new WaitingFiles()
   const check = (folder: string): Promise<string> => checkFolder(folder, app.getPath('userData'))
@@ -128,6 +138,8 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
       }),
     setLead: async (leadId) => store.saveSettings({ ...store.settings, leadId }),
     setCheckWork: async (checkWork) => store.saveSettings({ ...store.settings, checkWork }),
+    getSpending: async () => spending.summary(),
+    setMonthlyLimit: async (monthlyLimit) => store.saveSettings({ ...store.settings, monthlyLimit }),
 
     async findOllama() {
       try {

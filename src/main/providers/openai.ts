@@ -21,9 +21,9 @@ export class OpenAIProvider extends OpenAICompatibleProvider {
       ]
     }))
     const reply = new Reply(request.onText)
-    const tokens = { input: 0, output: 0 }
 
     for (let step = 1; ; step++) {
+      request.onStep?.()
       const stream = await this.client.responses.create(
         {
           model: request.model,
@@ -51,15 +51,18 @@ export class OpenAIProvider extends OpenAICompatibleProvider {
       }
       signal.throwIfAborted()
       if (!response) throw new ProviderError('offline', `${this.label} stopped responding partway through.`)
-      tokens.input += response.usage?.input_tokens ?? 0
-      tokens.output += response.usage?.output_tokens ?? 0
+      const { usage } = response
+      if (usage) {
+        const details = usage.input_tokens_details
+        request.onUsage?.({ input: usage.input_tokens, output: usage.output_tokens, cacheRead: details?.cached_tokens, cacheWrite: details?.cache_write_tokens })
+      }
 
       const cutOff = response.status === 'incomplete' ? (response.incomplete_details?.reason ?? 'unknown') : null
       const refused = response.output.some((item) => item.type === 'message' && item.content.some((part) => part.type === 'refusal'))
       if (refused || cutOff === 'content_filter') throw this.failure('content_filter')
 
       const calls = response.output.filter((item) => item.type === 'function_call')
-      if (calls.length === 0 || !tools) return { text: reply.text, tokens, truncated: cutOff !== null }
+      if (calls.length === 0 || !tools) return { text: reply.text, truncated: cutOff !== null }
       if (cutOff) throw new ProviderError('other', `${this.label} was cut off partway through a change.`)
 
       // Everything goes back in order, including reasoning, which the model needs to carry on.

@@ -50,9 +50,9 @@ export class OllamaProvider implements Provider {
       role, content, ...(images?.length && { images: images.map(({ data }) => data) })
     }))]
     const reply = new Reply(request.onText)
-    const tokens = { input: 0, output: 0 }
 
     for (let step = 1; ; step++) {
+      request.onStep?.()
       const response = await this.fetch('/api/chat', {
         method: 'POST',
         signal,
@@ -88,11 +88,10 @@ export class OllamaProvider implements Provider {
         if (chunk.done) last = chunk
       }
       if (!last) throw new ProviderError('offline', `${this.label} stopped responding partway through.`)
-      tokens.input += last.prompt_eval_count ?? 0
-      tokens.output += last.eval_count ?? 0
+      request.onUsage?.({ input: last.prompt_eval_count ?? 0, output: last.eval_count ?? 0 })
 
       const truncated = last.done_reason === 'length'
-      if (calls.length === 0 || !tools) return { text: reply.text, tokens, truncated }
+      if (calls.length === 0 || !tools) return { text: reply.text, truncated }
       if (truncated) throw new ProviderError('other', `${model} was cut off partway through a change.`)
 
       messages.push({ role: 'assistant', content, tool_calls: calls, ...(thinking && { thinking }) })

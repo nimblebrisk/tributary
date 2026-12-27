@@ -71,6 +71,7 @@ interface State {
   setStrengths(memberId: string, strengths: Strengths): Promise<void>
   setLead(memberId: string | null): Promise<void>
   setCheckWork(on: boolean): Promise<void>
+  setMonthlyLimit(dollars: number | null): Promise<void>
 }
 
 let onAnswer: ((agreed: boolean) => void) | undefined
@@ -240,7 +241,8 @@ export const useApp = create<State>((set, get) => ({
   setStrengths: (id, strengths) =>
     get().attempt(async () => set({ settings: await unwrap(window.app.setStrengths(id, strengths)) })),
   setLead: (id) => get().attempt(async () => set({ settings: await unwrap(window.app.setLead(id)) })),
-  setCheckWork: (on) => get().attempt(async () => set({ settings: await unwrap(window.app.setCheckWork(on)) }))
+  setCheckWork: (on) => get().attempt(async () => set({ settings: await unwrap(window.app.setCheckWork(on)) })),
+  setMonthlyLimit: (dollars) => get().attempt(async () => set({ settings: await unwrap(window.app.setMonthlyLimit(dollars)) }))
 }))
 
 export function listenForProgress(): () => void {

@@ -5,6 +5,7 @@ import { APP_ID, APP_NAME } from '@shared/brand'
 import { registerRequests } from './ipc'
 import type { Runs } from './runs'
 import { Secrets } from './secrets'
+import { Spending } from './spending'
 import { Store } from './store'
 
 // Chromium only looks for the system keychain on desktops it recognises. On others, such as
@@ -21,6 +22,7 @@ app.setAppUserModelId(APP_ID)
 
 let window: BrowserWindow | null = null
 let runs: Runs | null = null
+let spending: Spending | null = null
 
 const overlay = (): Electron.TitleBarOverlayOptions => ({
   color: '#00000000',
@@ -63,12 +65,13 @@ async function start(): Promise<void> {
 
   const store = new Store(app.getPath('userData'))
   const secrets = new Secrets(app.getPath('userData'))
+  spending = new Spending(app.getPath('userData'))
   // Agents' temporary copies. Any still here were left by a crash.
   const workspaces = join(app.getPath('userData'), 'workspaces')
-  await Promise.all([store.load(), secrets.load(), rm(workspaces, { recursive: true, force: true })])
+  await Promise.all([store.load(), secrets.load(), spending.load(), rm(workspaces, { recursive: true, force: true })])
 
   window = createWindow()
-  runs = registerRequests(store, secrets, window.webContents, workspaces)
+  runs = registerRequests(store, secrets, spending, window.webContents, workspaces)
   loadWindow(window)
 
   nativeTheme.on('updated', () => {
@@ -93,7 +96,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (saved || !runs) return
     event.preventDefault()
-    void runs.stopAll().finally(() => {
+    void runs.stopAll().then(() => spending?.finishSaving()).finally(() => {
       saved = true
       app.quit()
     })

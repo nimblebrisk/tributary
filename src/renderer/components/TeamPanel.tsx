@@ -6,10 +6,11 @@ import { SKILL_INFO, SKILLS, type Connection, type Member, type ModelOption, typ
 import { useLens } from '../lens'
 import { animate, Reveal, useGlide, useMarker } from '../motion'
 import { unwrap, useApp } from '../state'
+import { Spending } from './Spending'
 
 export function TeamPanel() {
   const { settings, keysAreSaved, showTeam } = useApp()
-  const [tab, setTab] = useState<'ais' | 'strengths'>('ais')
+  const [tab, setTab] = useState<'ais' | 'strengths' | 'spending'>('ais')
   const [adding, setAdding] = useState<ProviderKind | null>(null)
   const [choosing, setChoosing] = useState<string | null>(
     // Just connected but nothing picked yet: go straight to choosing models.
@@ -66,12 +67,13 @@ export function TeamPanel() {
           <div ref={tabs} className="tabs marked" role="tablist">
             <button role="tab" aria-selected={tab === 'ais'} onClick={() => showTab('ais')}>AIs</button>
             <button role="tab" aria-selected={tab === 'strengths'} onClick={() => showTab('strengths')}>Strengths</button>
+            <button role="tab" aria-selected={tab === 'spending'} onClick={() => showTab('spending')}>Spending</button>
           </div>
           <button className="icon-button" onClick={() => showTeam(false)} aria-label="Close"><X size={18} /></button>
         </header>
 
         <div ref={body} className="team-body">
-          {tab === 'strengths' ? <Strengths /> : (
+          {tab === 'strengths' ? <Strengths /> : tab === 'spending' ? <Spending /> : (
             <div ref={page} className="tab-page">
               {!keysAreSaved && (
                 <p className="status problem">

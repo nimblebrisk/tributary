@@ -1,5 +1,6 @@
 import { Check, Copy, Pencil, RotateCcw } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { formatCost } from '@shared/prices'
 import { isActive, type Conversation as ConversationData, type Turn } from '@shared/types'
 import { describeCheck, quoteProblem } from '../checks'
 import { animate, Follower } from '../motion'
@@ -114,11 +115,19 @@ function TurnView({ conversationId, turn, busy }: { conversationId: string; turn
           {!busy && (
             <button className="icon-button quiet" onClick={() => void redo(turn.id, null)} aria-label="Try again" title="Try again"><RotateCcw size={14} /></button>
           )}
-          {input + output > 0 && <span className="tokens">{(input + output).toLocaleString()} tokens</span>}
+          {input + output > 0 && <span className="tokens">{(input + output).toLocaleString()} tokens{describeCost(turn.cost)}</span>}
         </div>
       )}
     </article>
   )
+}
+
+/** Nothing is said about an answer from before costs were counted, or one that was free. */
+function describeCost(cost: Turn['cost']): string {
+  if (!cost || (cost.dollars === 0 && cost.complete)) return ''
+  if (cost.complete) return cost.dollars < 0.01 ? `, ${formatCost(cost.dollars)}` : `, about ${formatCost(cost.dollars)}`
+  if (cost.dollars === 0) return ', cost unknown'
+  return cost.dollars < 0.01 ? ', cost partly unknown' : `, at least ${formatCost(cost.dollars)}`
 }
 
 function CopyAnswer({ text }: { text: string }) {

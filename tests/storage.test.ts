@@ -126,7 +126,7 @@ describe('file changes across a conversation', () => {
     const runs = new Runs(store, async (_, request) => {
       systems.push(request.system)
       await next((name, input) => request.tools!.find((t) => t.name === name)!.run(input as never))
-      return { text: 'ok', tokens: { input: 0, output: 0 }, truncated: false }
+      return { text: 'ok', truncated: false }
     }, (m) => { if (m.events.some((e) => e.type === 'finished')) done() }, join(root, 'workspaces'))
     const edit = async (from: string, to: string, begin: () => Promise<Conversation>) => {
       next = async (use) => void (await use('edit_file', { path: 'a.txt', old_text: from, new_text: to }))
@@ -197,7 +197,7 @@ describe('file changes across a conversation', () => {
   it('opens conversations saved before file support', async () => {
     const { store } = await begin()
     const id = crypto.randomUUID()
-    const { folder: _f, attachments: _a, changes: _c, changesStatus: _s, ...oldTurn } = newTurn('t', 'hi', 'One', 0)
+    const { folder: _f, attachments: _a, cost: _p, changes: _c, changesStatus: _s, ...oldTurn } = newTurn('t', 'hi', 'One', 0)
     await writeFile(join(root, 'conversations', `${id}.json`), JSON.stringify({ id, title: 'Old', createdAt: 0, updatedAt: 0, turns: [{ ...oldTurn, status: 'done', answer: 'yes' }] }))
     expect((await store.getConversation(id)).turns[0]).toMatchObject({ answer: 'yes', folder: null, attachments: [], changes: [] })
   })
@@ -232,7 +232,7 @@ describe('files sent with a message', () => {
       request.signal.throwIfAborted()
       const text = request.schema ? 'no plan' : `answer ${requests.length}`
       request.onText?.(text)
-      return { text, tokens: { input: 0, output: 0 }, truncated: false }
+      return { text, truncated: false }
     }, () => {}, join(root, 'workspaces'), (conversation) => finishedTurns.push(conversation.turns.at(-1)!.id))
     const done = async (id: string) => {
       const { turns } = await runs.getConversation(id)

@@ -58,7 +58,7 @@ export class DemoProvider implements Provider {
     if (request.schema) {
       await sleep(this.delay * 30, undefined, { signal: request.signal })
       const reply = request.schema.name === 'plan' ? PLAN : VERDICT
-      return { text: JSON.stringify(reply), tokens: { input: 0, output: 0 }, truncated: false }
+      return { text: JSON.stringify(reply), truncated: false }
     }
     if (request.tools && request.model === 'demo-coder') {
       // Go through the real draft, so reviewing and saving can be tried without an AI.
@@ -72,6 +72,6 @@ export class DemoProvider implements Provider {
       await sleep(this.delay, undefined, { signal: request.signal })
       request.onText?.(word)
     }
-    return { text, tokens: { input: 0, output: 0 }, truncated: false }
+    return { text, truncated: false }
   }
 }

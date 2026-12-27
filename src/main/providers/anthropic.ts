@@ -48,10 +48,10 @@ export class AnthropicProvider implements Provider {
       ]
     }))
     const reply = new Reply(request.onText)
-    const tokens = { input: 0, output: 0 }
     let servedBy: string | undefined
     try {
       for (let step = 1; ; step++) {
+        request.onStep?.()
         const stream = this.client.beta.messages.stream(
           {
             model,
@@ -79,9 +79,10 @@ export class AnthropicProvider implements Provider {
         const message = await stream.finalMessage()
 
         const { usage } = message
-        tokens.input += usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
-        tokens.output += usage.output_tokens
+        const cacheRead = usage.cache_read_input_tokens ?? 0
+        const cacheWrite = usage.cache_creation_input_tokens ?? 0
         if (message.content.some((block) => block.type === 'fallback')) servedBy = message.model
+        request.onUsage?.({ input: usage.input_tokens + cacheRead + cacheWrite, output: usage.output_tokens, cacheRead, cacheWrite, model: servedBy })
 
         // Read as a string: the API can add stop reasons the SDK has no type for yet.
         const stop: string | null = message.stop_reason
@@ -97,7 +98,7 @@ export class AnthropicProvider implements Provider {
           // A tool call that was cut off can look complete, so never run one from an unfinished reply.
           if (calls.length > 0) throw new ProviderError('other', `${this.label} was cut off partway through a change.`)
           const truncated = stop === 'max_tokens' || stop === 'model_context_window_exceeded'
-          return { text: reply.text, tokens, truncated, ...(servedBy && { servedBy }) }
+          return { text: reply.text, truncated, ...(servedBy && { servedBy }) }
         }
 
         const results: Anthropic.Beta.BetaToolResultBlockParam[] = []

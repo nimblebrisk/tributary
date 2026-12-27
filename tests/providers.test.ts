@@ -6,7 +6,7 @@ import { AnthropicProvider } from '../src/main/providers/anthropic'
 import { OllamaProvider } from '../src/main/providers/ollama'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { OpenAICompatibleProvider } from '../src/main/providers/openaiCompatible'
-import type { GenerateRequest, Tool } from '../src/main/providers/types'
+import type { GenerateRequest, Provider, Tool, Usage } from '../src/main/providers/types'
 import { z } from 'zod'
 
 /** These run the real SDKs over real HTTP, against a local stand-in for each provider. */
@@ -42,6 +42,13 @@ const request = (extra: Partial<GenerateRequest> = {}): GenerateRequest => ({
   model: 'm', system: 'be nice', messages: [{ role: 'user', content: 'hi' }], maxOutput: null, signal: new AbortController().signal, ...extra
 })
 
+/** Runs a request to the end, and adds up what it reported using. */
+async function complete(provider: Provider, extra: Partial<GenerateRequest> = {}) {
+  const tokens = { input: 0, output: 0 }
+  const result = await provider.generate(request({ ...extra, onUsage: ({ input, output }) => { tokens.input += input; tokens.output += output } }))
+  return { ...result, tokens }
+}
+
 /** Records what it was asked for, so tests can check the round trip. */
 function lookup(): { tool: Tool; asked: string[] } {
   const asked: string[] = []
@@ -62,7 +69,7 @@ describe('OpenAI-compatible', () => {
   it('streams text and counts tokens', async () => {
     const { url, seen } = await serve((_, r) => sse(r, [chunk({ content: 'Hel' }), chunk({ content: 'lo' }), chunk({}, 'stop'), usage, { data: '[DONE]' }]))
     const pieces: string[] = []
-    const result = await make(url).generate(request({ onText: (t) => pieces.push(t) }))
+    const result = await complete(make(url), { onText: (t) => pieces.push(t) })
     expect(result).toEqual({ text: 'Hello', tokens: { input: 3, output: 4 }, truncated: false })
     expect(pieces).toEqual(['Hel', 'lo'])
     expect(seen[0]!.headers.authorization).toBe('Bearer key')
@@ -78,7 +85,7 @@ describe('OpenAI-compatible', () => {
       call({ id: 'c1', type: 'function', function: { name: 'look_up', arguments: '{"wo' }, extra_content: { google: { thought_signature: 'sig' } } }, ''),
       call({}, 'rd":"a"}'), call({ id: 'c2', function: { name: 'look_up', arguments: '{"word":"b"}' } }, ''), chunk({}, 'stop'), usage
     ]))
-    const result = await make(url).generate(request({ tools: [tool] }))
+    const result = await complete(make(url), { tools: [tool] })
     expect(asked).toEqual(['a', 'b'])
     expect(result).toEqual({ text: 'Checking.\n\nDone.', tokens: { input: 6, output: 8 }, truncated: false })
     const [assistant, ...results] = seen[1]!.body.messages.slice(2)
@@ -182,7 +189,7 @@ describe('OpenAI', () => {
     const { tool, asked } = lookup()
     const { url, seen } = await serve((s, r) => sse(r, s.body.input.length > 1 ? [delta('Done.'), done([said('Done.')])] : [
       done([{ type: 'reasoning', id: 'rs', summary: [], encrypted_content: 'sealed' }, { type: 'function_call', id: 'fc', call_id: 'c1', name: 'look_up', arguments: '{"word":"a"}', status: 'completed' }])]))
-    const result = await make(url).generate(request({ tools: [tool] }))
+    const result = await complete(make(url), { tools: [tool] })
     expect(result).toEqual({ text: 'Done.', tokens: { input: 6, output: 8 }, truncated: false })
     expect(asked).toEqual(['a'])
     expect(seen[0]!.url).toBe('/v1/responses')
@@ -226,7 +233,7 @@ describe('Ollama', () => {
     const { tool, asked } = lookup()
     const { url, seen } = await serve((s, r) => ndjson(r, s.body.messages.length > 2 ? [{ message: { content: 'Dø' } }, { message: { content: 'ne.' } }, end] : [
       { message: { content: '', thinking: 'hm' } }, { message: { content: '', tool_calls: [{ id: 'x', function: { index: 0, name: 'look_up', arguments: { word: 'a' } } }] } }, end]))
-    expect(await make(url).generate(request({ tools: [tool] }))).toEqual({ text: 'Døne.', tokens: { input: 6, output: 8 }, truncated: false })
+    expect(await complete(make(url), { tools: [tool] })).toEqual({ text: 'Døne.', tokens: { input: 6, output: 8 }, truncated: false })
     expect(asked).toEqual(['a'])
     expect(seen[0]).toMatchObject({ url: '/api/chat', body: { truncate: false, options: { num_ctx: 16384 } } })
     expect(seen[1]!.body.messages.slice(2)).toMatchObject([{ role: 'assistant', thinking: 'hm', tool_calls: [{ id: 'x' }] }, { role: 'tool', tool_name: 'look_up', content: 'meaning of a' }])
@@ -267,7 +274,7 @@ describe('Anthropic', () => {
 
   it('streams text and counts tokens, including cached ones', async () => {
     const { url, seen } = await serve((_, r) => sse(r, reply('Hello', 'end_turn')))
-    const result = await make(url).generate(request({ model: 'claude-haiku-5-5', maxOutput: 200_000 }))
+    const result = await complete(make(url), { model: 'claude-haiku-5-5', maxOutput: 200_000 })
     expect(result).toEqual({ text: 'Hello', tokens: { input: 7, output: 9 }, truncated: false })
     expect(seen[0]!.headers.authorization).toBe('Bearer key')
     expect(seen[0]!.body).toMatchObject({ max_tokens: 64_000, system: 'be nice', stream: true })
@@ -287,7 +294,7 @@ describe('Anthropic', () => {
       ...block(2, { type: 'fallback', from: { model: 'claude-opus-5-6' }, to: { model: 'served' } }),
       ...block(3, { type: 'thinking', thinking: 'new', signature: 's1' }), ...block(4, { type: 'tool_use', id: 't1', name: 'look_up', input: {} }, '{"word":"a"}'), ...whole.slice(-2)
     ]))
-    const result = await make(url).generate(request({ model: 'claude-opus-5-6', tools: [tool] }))
+    const result = await complete(make(url), { model: 'claude-opus-5-6', tools: [tool] })
     expect(asked).toEqual(['a'])
     expect(result).toMatchObject({ text: 'Done.', servedBy: 'served', tokens: { input: 14, output: 18 } })
     expect(seen[0]!.body).toMatchObject({ tool_choice: { type: 'auto' }, cache_control: { type: 'ephemeral' }, tools: [{ name: 'look_up', input_schema: { type: 'object', required: ['word'] } }] })
@@ -309,7 +316,7 @@ describe('Anthropic', () => {
       { type: 'content_block_start', index: 0, content_block: { type: 'fallback', from: { model: 'claude-opus-5-6' }, to: { model: 'served' } } },
       { type: 'content_block_stop', index: 0 }
     ])))
-    const result = await make(url).generate(request({ model: 'claude-opus-5-6' }))
+    const result = await complete(make(url), { model: 'claude-opus-5-6' })
     expect(seen[0]!.body.fallbacks).toBe('default')
     expect(seen[0]!.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01')
     expect(result.servedBy).toBe('served')
@@ -364,5 +371,23 @@ describe('images', () => {
     for (const provider of [new OpenAICompatibleProvider('openrouter', 'R', `${url}/v1`, 'k'), new OllamaProvider('L', url)]) {
       expect((await provider.listModels()).map((m) => m.images)).toEqual([true, false, undefined])
     }
+  })
+})
+
+describe('what a request used', () => {
+  const used = async (provider: Provider): Promise<Usage[]> => {
+    const all: Usage[] = []
+    await provider.generate(request({ onUsage: (usage) => all.push(usage) })).catch(() => {})
+    return all
+  }
+  const chat = (usage: object) => ({ data: { id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: { content: 'a' }, finish_reason: 'stop' }], usage } })
+
+  it('counts Gemini’s thinking, and keeps cached input apart', async () => {
+    const { url } = await serve((_, r) => sse(r, [chat({ prompt_tokens: 10, completion_tokens: 5, total_tokens: 115, prompt_tokens_details: { cached_tokens: 4 } })]))
+    expect(await used(new OpenAICompatibleProvider('google', 'G', `${url}/v1`, 'k'))).toMatchObject([{ input: 10, output: 105, cacheRead: 4 }])
+  })
+  it('counts a running total once, and takes OpenRouter’s word for the cost', async () => {
+    const { url } = await serve((_, r) => sse(r, [chat({ prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 }), chat({ prompt_tokens: 10, completion_tokens: 2, total_tokens: 12, cost: 0.25 })]))
+    expect(await used(new OpenAICompatibleProvider('openrouter', 'R', `${url}/v1`, 'k'))).toMatchObject([{ input: 10, output: 2, cost: 0.25 }])
   })
 })

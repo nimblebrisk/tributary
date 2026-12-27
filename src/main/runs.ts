@@ -37,7 +37,9 @@ export class Runs {
     /** Where agents' private copies of folders go. */
     private readonly workspaces: string,
     /** Called when an answer is finished and saved. */
-    private readonly onFinished: (conversation: Conversation) => void = () => {}
+    private readonly onFinished: (conversation: Conversation) => void = () => {},
+    /** Says who can still be used, once the spending limit is reached. Null while it isn't. */
+    private readonly checkLimit: () => { isFree: (member: Member) => boolean; message: string } | null = () => null
   ) {}
 
   async getConversation(id: string): Promise<Conversation> {
@@ -120,7 +122,10 @@ export class Runs {
   /** Adds `added` to a conversation, saves it, and starts answering. Changes nothing if it can't. */
   private async begin(existing: Conversation, added: Turn, settings: Settings, newFiles: NewFile[]): Promise<Conversation> {
     const { folder } = added
-    const { members, among } = whoCanHelp(settings.members, existing.turns, added)
+    const limit = this.checkLimit()
+    const affordable = limit ? settings.members.filter(limit.isFree) : settings.members
+    if (limit && settings.members.length > 0 && affordable.length === 0) throw new Error(limit.message)
+    const { members, among } = whoCanHelp(affordable, existing.turns, added, limit !== null)
     const lead = chooseLead(members, settings.leadId)!
 
     // A follow-up keeps working on changes that haven't been saved yet, rather than starting over.
@@ -128,7 +133,8 @@ export class Runs {
     const unsaved = last && folder && last.folder === folder && last.changesStatus === 'proposed' ? last.changes : []
     const earlier = unsaved.length > 0 ? existing.turns.with(-1, { ...last!, changesStatus: 'carried' }) : existing.turns
     // The new turn holds them from the start, so they aren't lost if the app closes partway.
-    const turn = { ...added, leadName: lead.name, changes: unsaved }
+    const notes = affordable.length < settings.members.length ? ['Only your free AIs worked on this, because you’ve reached your spending limit.'] : []
+    const turn = { ...added, leadName: lead.name, changes: unsaved, notes }
     const draft = folder ? new Draft(new Folder(folder), unsaved) : undefined
 
     const conversation = { ...existing, folder, updatedAt: added.createdAt, turns: [...earlier, turn] }
@@ -258,16 +264,17 @@ export class Runs {
 }
 
 /** When there are images to look at, leaves out anyone known not to be able to. */
-function whoCanHelp(members: Member[], earlier: Turn[], added: Turn): { members: Member[]; among: string } {
+function whoCanHelp(members: Member[], earlier: Turn[], added: Turn, onlyFree: boolean): { members: Member[]; among: string } {
   if (members.length === 0) throw new Error('Connect an AI first.')
   const hasImage = (turn: Turn): boolean => turn.attachments.some((file) => file.kind === 'image')
-  if (![...earlier, added].some(hasImage)) return { members, among: '' }
+  const among = onlyFree ? ' within your spending limit' : ''
+  if (![...earlier, added].some(hasImage)) return { members, among }
   const able = members.filter((member) => member.images !== false)
   if (able.length === 0) {
-    if (hasImage(added)) throw new Error('Nobody on your team can look at images. Add a model that can, or remove the image.')
-    return { members, among: '' }
+    if (hasImage(added)) throw new Error(`Nobody on your team${among} can look at images. Add a model that can, or remove the image.`)
+    return { members, among }
   }
-  return { members: able, among: able.length < members.length ? ' who can look at images' : '' }
+  return { members: able, among: able.length < members.length ? `${among} who can look at images` : among }
 }
 
 function titleFrom(prompt: string): string {

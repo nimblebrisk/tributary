@@ -1,5 +1,5 @@
 import type { RunEvent } from './run'
-import type { Attachment, Conversation, ConversationSummary, ModelOption, ProviderKind, SearchResult, Settings, Strengths } from './types'
+import type { Attachment, Conversation, ConversationSummary, ModelOption, ProviderKind, SearchResult, Settings, SpendingSummary, Strengths } from './types'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -29,6 +29,9 @@ export interface Requests {
   setStrengths(memberId: string, strengths: Strengths): Settings
   setLead(memberId: string | null): Settings
   setCheckWork(on: boolean): Settings
+  /** What this month has cost so far. */
+  getSpending(): SpendingSummary
+  setMonthlyLimit(dollars: number | null): Settings
   findOllama(): { running: boolean; models: number }
   /** Which of the coding agents this app knows are installed. */
   findAgents(): ProviderKind[]
@@ -56,6 +59,7 @@ export type RequestName = keyof Requests
 
 export const REQUEST_NAMES: RequestName[] = [
   'getState', 'connect', 'disconnect', 'listModels', 'setModels', 'setStrengths', 'setLead', 'setCheckWork',
+  'getSpending', 'setMonthlyLimit',
   'findOllama', 'findAgents', 'listConversations', 'getConversation', 'deleteConversation',
   'renameConversation', 'searchConversations', 'chooseFolder', 'addFile', 'getImage', 'send', 'redo', 'stop',
   'applyChanges', 'undoChanges', 'discardChanges'

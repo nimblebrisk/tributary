@@ -66,9 +66,9 @@ export class OpenAICompatibleProvider implements Provider {
     const { tools, signal } = request
     const messages: Message[] = [{ role: 'system', content: request.system }, ...request.messages.map(toParam)]
     const reply = new Reply(request.onText)
-    const tokens = { input: 0, output: 0 }
 
     for (let step = 1; ; step++) {
+      request.onStep?.()
       const stream = await this.client.chat.completions.create(
         {
           model: request.model,
@@ -91,11 +91,9 @@ export class OpenAICompatibleProvider implements Provider {
       const reasoning = new Reasoning()
       let content = ''
       let finish: string | null = null
+      let usage: OpenAI.CompletionUsage | undefined
       for await (const chunk of stream) {
-        if (chunk.usage) {
-          tokens.input += chunk.usage.prompt_tokens
-          tokens.output += chunk.usage.completion_tokens
-        }
+        usage = chunk.usage ?? usage // Some servers send a running total with every piece.
         const choice = chunk.choices[0]
         if (!choice) continue
         if (choice.delta.refusal) finish = 'content_filter'
@@ -107,13 +105,23 @@ export class OpenAICompatibleProvider implements Provider {
         reasoning.add(choice.delta)
         if (choice.finish_reason && finish !== 'content_filter') finish = choice.finish_reason
       }
+      if (usage) {
+        const { prompt_tokens: input, completion_tokens, total_tokens, prompt_tokens_details: details } = usage
+        const { cost } = usage as { cost?: unknown } // OpenRouter says what it charged.
+        request.onUsage?.({
+          input, cacheRead: details?.cached_tokens, cacheWrite: details?.cache_write_tokens,
+          // Gemini counts its thinking only in the total, but charges for it as output.
+          output: Math.max(completion_tokens, (total_tokens ?? 0) - input),
+          ...(typeof cost === 'number' && { cost })
+        })
+      }
       signal.throwIfAborted()
       if (finish === 'content_filter') {
         throw new ProviderError('refused', `${this.label} declined this request for safety reasons.`)
       }
       // Without a finish reason the connection dropped partway, so the text can't be trusted as complete.
       if (finish === null) throw new ProviderError('offline', `${this.label} stopped responding partway through.`)
-      if (calls.all.length === 0 || !tools) return { text: reply.text, tokens, truncated: finish === 'length' }
+      if (calls.all.length === 0 || !tools) return { text: reply.text, truncated: finish === 'length' }
       if (finish === 'length') throw new ProviderError('other', `${this.label} was cut off partway through a change.`)
 
       messages.push({ role: 'assistant', content: content || null, tool_calls: calls.all, ...reasoning.fields })

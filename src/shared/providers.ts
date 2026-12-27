@@ -64,14 +64,18 @@ export const isAgent = (kind: ProviderKind): boolean => (AGENTS as readonly Prov
 
 export const MEMBER_COLORS = ['#0f9b92', '#e8623a', '#3f6be0', '#d39a12', '#c4447a', '#5f9438', '#7a6a58', '#2c8fc4']
 
+/**
+ * Whether the user's own hardware does the work. Only Ollama is known to run models itself: other
+ * local servers may pass requests on, and so does Ollama for models with "cloud" in their tag.
+ */
+export const runsLocally = (kind: ProviderKind, model: string): boolean => kind === 'ollama' && !/[:-]cloud$/.test(model)
+
 /** Whether everyone on the team runs on this computer, so nothing leaves it. */
 export function staysLocal({ connections, members }: Settings): boolean {
   return members.every(({ connectionId, model }) => {
     const connection = connections.find((c) => c.id === connectionId)
     if (connection?.kind === 'demo') return true
-    // Only Ollama is known to run models itself. Other local servers may pass requests on, and so
-    // does Ollama for models with "cloud" in their tag.
-    if (connection?.kind !== 'ollama' || /[:-]cloud$/.test(model)) return false
+    if (!connection || !runsLocally(connection.kind, model)) return false
     return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(connection.baseURL).hostname)
   })
 }

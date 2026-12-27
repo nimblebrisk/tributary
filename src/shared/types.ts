@@ -57,11 +57,13 @@ export const SettingsSchema = z.object({
   leadId: z.string().nullable(),
   maxParallel: z.number().int().min(1).max(8),
   /** Have a second member check each task that changes files. */
-  checkWork: z.boolean().default(true)
+  checkWork: z.boolean().default(true),
+  /** Dollars. Paid models stop for the rest of the month once this is reached. */
+  monthlyLimit: z.number().positive().nullable().default(null)
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
-export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4, checkWork: true }
+export const DEFAULT_SETTINGS: Settings = { version: 1, connections: [], members: [], leadId: null, maxParallel: 4, checkWork: true, monthlyLimit: null }
 
 export interface ModelOption {
   id: string
@@ -140,6 +142,8 @@ export const TurnSchema = z.object({
   error: z.string().nullable(),
   notes: z.array(z.string()),
   tokens: z.object({ input: z.number(), output: z.number() }),
+  /** Estimated dollars. `complete` is false if part of the cost isn't known. */
+  cost: z.object({ dollars: z.number(), complete: z.boolean() }).nullable().default(null),
   /** The attached folder, if there was one. */
   folder: z.string().nullable().default(null),
   attachments: z.array(AttachmentSchema).default([]),
@@ -161,5 +165,25 @@ export type Conversation = z.infer<typeof ConversationSchema>
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'updatedAt'>
 /** `excerpt` is the text around the match, or '' if the match is in the title. */
 export interface SearchResult extends ConversationSummary { excerpt: string }
+
+// ---------------------------------------------------------------- spending
+
+export interface SpendingEntry {
+  memberId: string
+  name: string
+  provider: string
+  /** Estimated dollars, not counting requests with no known price. */
+  cost: number
+  input: number
+  output: number
+  /** Requests with no known price. */
+  unpriced: number
+}
+export interface SpendingSummary {
+  /** Such as "2026-12". */
+  month: string
+  total: number
+  entries: SpendingEntry[]
+}
 
 export const isActive = (turn: Turn): boolean => ['planning', 'working', 'merging'].includes(turn.status)

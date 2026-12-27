@@ -100,6 +100,22 @@ Tributary can also give tasks to coding agents installed on your computer, over 
   `src/main/agents/known.ts` and run `npm run test:agents`, which has a scripted model try to break out.
 - Folders with more than 100 MB of readable files are too big to copy.
 
+## Costs and the spending limit
+
+Each answer shows roughly what it cost, and Team > Spending adds up the month. If you set a monthly limit there, paid
+AIs stop once it's reached and free ones carry on.
+
+- **Where prices come from:** `src/shared/model-prices.json`, made from [models.dev](https://models.dev) (MIT licence,
+  © 2025 models.dev) by `node scripts/update-prices.mjs`. Prices change, so run it before each release. If a provider
+  says what it charged, as OpenRouter and opencode do, that is used instead.
+- **These are estimates.** They leave out discounts, taxes and extra services. If you stop an answer, the tokens are
+  worked out from its length. The provider's bill is what counts, so set a limit there too if you need a firm one.
+- **The limit is checked before each request**, so requests already running can take you slightly over. It covers only
+  what this app uses. In coding agents it's checked between tasks, not during them.
+- **Unknown costs** aren't added up. That covers custom servers, custom agents, models missing from the list, and paid
+  models in Kilo, which reports only its last step. They stop at the limit too, because they may not be free.
+- The monthly record is `spending.json` in the app's data folder. Deleting a conversation doesn't change it.
+
 ## Where things are
 
 ```

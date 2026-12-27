@@ -88,7 +88,8 @@ describe('running a turn', () => {
       signal.throwIfAborted()
       if (text instanceof Error) throw text
       request.onText?.(text)
-      return { text, tokens: { input: 1, output: 2 }, truncated: false }
+      request.onUsage?.({ input: 1, output: 2, cost: 0.5 })
+      return { text, truncated: false }
     }
     const turn = await runTurn({
       turn: newTurn('t', 'the request', 'lead', 0), history: options.history ?? [], members,
@@ -101,7 +102,7 @@ describe('running a turn', () => {
   it('plans, works, then merges, passing earlier results along', async () => {
     const { turn, calls } = await run(({ stage, prompt }) =>
       stage === 'plan' ? planJson(step('a'), step('b', ['a'])) : stage === 'merge' ? 'final' : prompt.includes('do a') ? 'RESULT-A' : 'RESULT-B')
-    expect(turn).toMatchObject({ status: 'done', answer: 'final', tokens: { input: 4, output: 8 } })
+    expect(turn).toMatchObject({ status: 'done', answer: 'final', tokens: { input: 4, output: 8 }, cost: { dollars: 2, complete: true } })
     expect(calls.map((c) => c.stage)).toEqual(['plan', 'task', 'task', 'merge'])
     expect(calls[1]!.prompt).not.toContain('RESULT-A')
     expect(calls[2]!.prompt).toContain('RESULT-A')
@@ -197,10 +198,10 @@ describe('working with files', () => {
     const prompts: string[] = []
     const generate: Generate = async (who, request) => {
       prompts.push(request.system + request.messages.at(-1)!.content)
-      if (request.schema) return { text: planJson(...tasks), tokens: { input: 0, output: 0 }, truncated: false }
+      if (request.schema) return { text: planJson(...tasks), truncated: false }
       const text = await act(who.id, async (name, input) => request.tools!.find((t) => t.name === name)!.run(input as never))
       if (text) request.onText?.(text)
-      return { text, tokens: { input: 0, output: 0 }, truncated: false }
+      return { text, truncated: false }
     }
     const turn = await runTurn({
       turn: newTurn('t', 'do it', 'lead', 0, root), history: [], members, lead: members[0]!, maxParallel: 4,

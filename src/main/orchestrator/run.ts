@@ -59,9 +59,10 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
 
   const call: Generate = async (member, request) => {
     const messages = member.images === false ? withoutImages(request.messages) : request.messages
-    const result = await generate(member, { ...request, messages })
-    emit({ type: 'tokens', ...result.tokens })
-    return result
+    return generate(member, {
+      ...request, messages,
+      onUsage: ({ input, output, cost = null }) => emit({ type: 'tokens', input, output, cost })
+    })
   }
 
   async function plan(): Promise<PlannedTask[]> {

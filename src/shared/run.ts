@@ -14,13 +14,13 @@ export type RunEvent =
   | { type: 'answer-text'; text: string }
   | { type: 'answer-reset' }
   | { type: 'note'; text: string }
-  | { type: 'tokens'; input: number; output: number }
+  | { type: 'tokens'; input: number; output: number; cost: number | null }
   | { type: 'finished'; status: 'done' | 'failed' | 'stopped'; error: string | null }
 
 export function newTurn(id: string, prompt: string, leadName: string, now: number, folder: string | null = null, attachments: Attachment[] = []): Turn {
   return {
     id, prompt, leadName, folder, attachments, createdAt: now,
-    status: 'planning', tasks: [], answer: '', error: null, notes: [], tokens: { input: 0, output: 0 },
+    status: 'planning', tasks: [], answer: '', error: null, notes: [], tokens: { input: 0, output: 0 }, cost: null,
     changes: [], changesStatus: 'proposed'
   }
 }
@@ -50,7 +50,11 @@ export function applyEvent(turn: Turn, event: RunEvent): Turn {
     case 'note':
       return { ...turn, notes: [...turn.notes, event.text] }
     case 'tokens':
-      return { ...turn, tokens: { input: turn.tokens.input + event.input, output: turn.tokens.output + event.output } }
+      return {
+        ...turn,
+        tokens: { input: turn.tokens.input + event.input, output: turn.tokens.output + event.output },
+        cost: { dollars: (turn.cost?.dollars ?? 0) + (event.cost ?? 0), complete: (turn.cost?.complete ?? true) && event.cost !== null }
+      }
     case 'finished':
       return { ...turn, status: event.status, error: event.error }
   }

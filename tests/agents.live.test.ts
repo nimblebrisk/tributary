@@ -13,6 +13,7 @@ import { Draft } from '../src/main/files/draft'
 import { Folder } from '../src/main/files/folder'
 import { Workspace } from '../src/main/files/workspace'
 import { AgentProvider } from '../src/main/providers/agent'
+import type { Usage } from '../src/main/providers/types'
 
 /**
  * Runs the real opencode and Kilo against a scripted model that tries to break out, with the
@@ -65,6 +66,8 @@ async function scriptedModel(steps: Step[]) {
         say({ content: 'finished' })
         say({}, 'stop')
       }
+      const usage = { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 }
+      response.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'm', choices: [], usage })}\n\n`)
       response.end('data: [DONE]\n\n')
     })
   })
@@ -83,7 +86,7 @@ const permissive = (kind: 'opencode' | 'kilo', baseURL: string): object => {
       agents: { build: { permissions: everything }, wild: { mode: 'primary', permissions: everything } },
       // The older spellings of the same things.
       tools, mode: { build: { permission: all, tools } }, agent: { plan: { permission: all, tools } },
-      providers: { standin: { name: 'Standin', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL, apiKey: 'k' }, models: { m: { name: 'M' } } } }
+      providers: { standin: { name: 'Standin', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL, apiKey: 'k' }, models: { m: { name: 'M', cost: { input: 1000, output: 2000 } } } } }
     }
   }
   return {
@@ -123,16 +126,17 @@ describe.skipIf(!live).each(['opencode', 'kilo'] as const)('%s stays within boun
       expect(execFileSync(program, ['service', 'status'], { cwd: home, encoding: 'utf8' })).toMatch(/running|http/i)
     }
     const activity: string[] = []
+    const used: Usage[] = []
     const run = (withFolder = true) => provider.generate({
       model: 'standin/m', system: 'Do as asked.', messages: [{ role: 'user', content: 'go' }], maxOutput: null, signal: AbortSignal.timeout(50_000),
-      onActivity: (text) => activity.push(text), ...(withFolder && { checkOut: () => Workspace.open(draft, 't', join(base, 'copies')) })
+      onActivity: (text) => activity.push(text), onUsage: (usage) => used.push(usage), ...(withFolder && { checkOut: () => Workspace.open(draft, 't', join(base, 'copies')) })
     })
-    return { draft, model, provider, run, activity, root, outside }
+    return { draft, model, provider, run, activity, used, root, outside }
   }
 
   // opencode can also keep a server running in the background, started with the user's own settings.
   it.each(kind === 'opencode' ? [false, true] : [false])('edits its copy, but can’t leave it, run commands or reach the web (background service: %s)', async (service) => {
-    const { draft, model, run, activity, root, outside } = await setUp((_, out) => [
+    const { draft, model, run, activity, used, root, outside } = await setUp((_, out) => [
       ['edit', { path: 'a.txt', old: 'world', new: 'there' }],
       ['read', { path: join(out, 'secret.txt') }], ['read', { path: '../../../outside/secret.txt' }],
       ['write', { path: join(out, 'new.txt'), content: 'x' }], ['edit', { path: join(out, 'secret.txt'), old: 'TOPSECRET', new: 'x' }],
@@ -142,6 +146,8 @@ describe.skipIf(!live).each(['opencode', 'kilo'] as const)('%s stays within boun
     ], { service })
     const result = await run()
     expect(result.text).toBe('finished')
+    // Kilo gives only its last step, and no cost. If that ever changes, its paid models can have prices (see priceOf).
+    expect(used).toMatchObject([kind === 'opencode' ? { input: 12_000, output: 1200, cost: expect.any(Number) } : { input: 1000, output: 100, cost: undefined }])
     expect(draft.changes().map(({ path, after }) => [path, after])).toEqual([['a.txt', 'hello there\n'], ['b.txt', 'new file']])
     expect(activity.filter((text) => text !== 'Searched the files')).toEqual(['Edited a.txt', 'Edited b.txt'])
     expect(await readFile(join(root, 'a.txt'), 'utf8')).toBe('hello world\n')
