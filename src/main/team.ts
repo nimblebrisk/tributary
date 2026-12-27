@@ -1,5 +1,6 @@
-import { isAgent, isTiny, MEMBER_COLORS, suggestStrengths } from '@shared/providers'
-import type { Connection, Member, ModelOption, Settings, Strengths } from '@shared/types'
+import { isAgent, MEMBER_COLORS } from '@shared/providers'
+import { suggest } from '@shared/ratings'
+import type { Connection, Member, ModelOption, Settings } from '@shared/types'
 import { DEMO_BEST } from './providers/demo'
 
 function nextColor(members: Member[]): string {
@@ -13,7 +14,7 @@ export function withModels(settings: Settings, connection: Connection, models: M
   const members = settings.members.filter((m) => m.connectionId !== connection.id || wanted.has(m.model))
   for (const model of models) {
     if (members.some((m) => m.connectionId === connection.id && m.model === model.id)) continue
-    const strengths = isAgent(connection.kind) ? agentStrengths(model.id) : suggestStrengths(model.id)
+    const { strengths } = suggest(connection.kind, model.id)
     const best = DEMO_BEST[model.id]
     if (connection.kind === 'demo' && best) strengths[best] = 5
     members.push({
@@ -22,12 +23,6 @@ export function withModels(settings: Settings, connection: Connection, models: M
     })
   }
   return dropMissingLead({ ...settings, members })
-}
-
-/** Agents are made for coding, and take a while to start, so begin by sending them mostly that. */
-function agentStrengths(model: string): Strengths {
-  if (isTiny(model)) return suggestStrengths(model)
-  return { ...suggestStrengths(model), coding: 5, reasoning: 3, quick: 1 }
 }
 
 /** Agents list models as "Provider / Model". Show who is running it instead. */

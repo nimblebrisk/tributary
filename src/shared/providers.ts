@@ -1,4 +1,4 @@
-import type { ProviderKind, Settings, Strengths } from './types'
+import type { ProviderKind, Settings } from './types'
 
 export interface ProviderInfo {
   label: string
@@ -74,28 +74,4 @@ export function staysLocal({ connections, members }: Settings): boolean {
     if (connection?.kind !== 'ollama' || /[:-]cloud$/.test(model)) return false
     return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(connection.baseURL).hostname)
   })
-}
-
-/** Under five billion parameters, going by the name: "qwen3:1.7b", but not the "a3b" in "qwen3:30b-a3b". */
-export const isTiny = (model: string): boolean => /(^|[^0-9.a-z])e?[0-4](\.\d+)?b\b/i.test(model)
-
-/**
- * A neutral starting point, not a benchmark. It only reads size and purpose hints from
- * the model's name; it does not claim one company's models beat another's. Users adjust it.
- */
-export function suggestStrengths(model: string): Strengths {
-  const name = model.toLowerCase()
-  // Below 3, so these aren't asked to check anyone's work. The one tested missed most of the mistakes it was shown.
-  if (isTiny(name)) return { coding: 2, reasoning: 2, math: 2, writing: 2, knowledge: 2, quick: 4 }
-  const small = /(haiku|(?<!ge)mini|nano|lite|flash|luna|small|tiny|instant|(^|[^0-9.a-z])e?[5-8](\.\d+)?b\b)/.test(name)
-  const coder = /(code|coder|codex|codestral|devstral)/.test(name)
-  const base = small ? 3 : 4
-  return {
-    coding: coder ? 5 : base,
-    reasoning: base,
-    math: base,
-    writing: coder ? 2 : base,
-    knowledge: base,
-    quick: small ? 5 : 2
-  }
 }

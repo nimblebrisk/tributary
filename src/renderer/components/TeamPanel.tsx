@@ -1,6 +1,7 @@
 import { Check, ExternalLink, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ADDABLE, AGENTS, isAgent, PROVIDERS } from '@shared/providers'
+import { RESULTS_DATE, suggest, type Basis } from '@shared/ratings'
 import { SKILL_INFO, SKILLS, type Connection, type Member, type ModelOption, type ProviderKind } from '@shared/types'
 import { useLens } from '../lens'
 import { unwrap, useApp } from '../state'
@@ -219,6 +220,29 @@ function ModelPicker({ connection, members }: { connection: Connection; members:
   )
 }
 
+const resultsDate = new Date(RESULTS_DATE).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+const BASIS: Record<Basis, string> = {
+  tested: 'From test results', earlier: 'From an earlier version', guess: 'Guess, no test results yet'
+}
+
+/** Says where a member's ratings came from, or offers the suggested ones if they're different. */
+function RatingBasis({ member }: { member: Member }) {
+  const { settings, setStrengths } = useApp()
+  const kind = settings.connections.find((c) => c.id === member.connectionId)?.kind
+  if (!kind || kind === 'demo') return null
+  const { strengths, basis } = suggest(kind, member.model)
+  if (SKILLS.every((skill) => strengths[skill] === member.strengths[skill])) return <small>{BASIS[basis]}</small>
+  return (
+    <button
+      className="link" title={BASIS[basis]} aria-label={`Use suggested ratings for ${member.name}`}
+      onClick={() => void setStrengths(member.id, strengths)}
+    >
+      Use suggested ratings
+    </button>
+  )
+}
+
 function Strengths() {
   const { settings, setStrengths, setLead, setCheckWork } = useApp()
   const { members, leadId, checkWork } = settings
@@ -226,8 +250,9 @@ function Strengths() {
   return (
     <>
       <p className="muted">
-        Each part of a request goes to whoever is rated highest for that kind of work. The starting ratings are only
-        guesses from model names, so adjust them as you learn who’s good at what. Zero means never.
+        Each part of a request goes to whoever is rated highest for that kind of work. Starting ratings come from
+        results published by Arena and Epoch AI ({resultsDate}), and from size for quick jobs. Adjust them as you learn
+        who’s good at what. Zero means never.
       </p>
       <table className="strengths">
         <thead>
@@ -239,7 +264,7 @@ function Strengths() {
         <tbody>
           {members.map((member) => (
             <tr key={member.id} style={{ '--ink': member.color } as React.CSSProperties}>
-              <th scope="row"><i />{member.name}</th>
+              <th scope="row"><i />{member.name}<RatingBasis member={member} /></th>
               {SKILLS.map((skill) => {
                 const value = member.strengths[skill]
                 const best = value > 0 && value === Math.max(...members.map((m) => m.strengths[skill]))

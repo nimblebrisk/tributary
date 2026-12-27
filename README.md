@@ -39,6 +39,23 @@ Checking adds one request to a task, or three if something is sent back. It need
 higher for that kind of work, and it can miss mistakes or report ones that aren't there. Very small local models start
 below 3, because the one tested missed most mistakes. Turn checking off under **Team > Strengths**.
 
+## Ratings
+
+Each model starts with a rating from 1 to 5 for each kind of work, which you can change under **Team > Strengths**. They're
+worked out from two sets of public results, with no adjustments by hand:
+
+- [Arena](https://arena.ai), where people choose between two anonymous answers.
+- [Epoch AI](https://epoch.ai/benchmarks), which runs tests with right and wrong answers.
+
+A 5 means level with the best, and a 3 or more is needed to check others' work. A version too new to have results starts
+with those of the version before it, and other unknown models get a guess from their name and size. **Team > Strengths**
+says which. Quick jobs are always rated by size, because neither source measures speed.
+
+Run `node scripts/update-ratings.mjs` to work them out again from the latest results. Teams you've already set up keep
+their ratings until you choose **Use suggested ratings**. Both sources are shared under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The ratings in `src/shared/model-ratings.json` are converted
+from their scores, and neither Arena nor Epoch AI endorses them.
+
 ## Working with files
 
 Attach a folder from the message box, and the AIs can list, search, read, edit and create text files in it. They edit a
@@ -75,6 +92,7 @@ Tributary can also give tasks to coding agents installed on your computer, over 
 
 ```
 src/shared/              Types, provider list and the messages between the two halves of the app
+  ratings.ts             Starting ratings, from model-ratings.json
 src/main/                Runs in Node: keys, storage, network
   orchestrator/          plan.ts, route.ts, run.ts, check.ts, prompts.ts
   providers/             One adapter per API style
@@ -84,6 +102,7 @@ src/main/                Runs in Node: keys, storage, network
 src/preload/             The only bridge between the window and src/main
 src/renderer/            The interface (React)
   lens.ts                The glass: bends whatever is behind an element
+scripts/                 update-ratings.mjs makes model-ratings.json
 ```
 
 **Adding a provider.** If it speaks the OpenAI Chat Completions format, add an entry to `src/shared/providers.ts` and

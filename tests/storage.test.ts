@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { RunMessage } from '@shared/ipc'
 import { applyEvent, newTurn } from '@shared/run'
 import { DEFAULT_SETTINGS, type Connection } from '@shared/types'
-import { staysLocal, suggestStrengths } from '../src/shared/providers'
+import { staysLocal } from '../src/shared/providers'
 import { DemoProvider } from '../src/main/providers/demo'
 import { Runs } from '../src/main/runs'
 import { Store } from '../src/main/store'
@@ -27,15 +27,6 @@ describe('team', () => {
     expect(settings.leadId).toBeNull()
     expect(new Set(settings.members.map((m) => m.color)).size).toBe(2)
     expect(withoutConnection(settings, 'demo')).toMatchObject({ connections: [], members: [] })
-  })
-  it('starts tiny models too low to check anyone’s work, without mistaking others for them', () => {
-    const coding = (model: string): number => suggestStrengths(model).coding
-    for (const tiny of ['qwen3:1.7b', 'qwen3:0.6b', 'llama3.2:3b', 'gemma3n:e4b', 'qwen2.5-coder:1.5b', 'ollama/qwen3:1.7b']) expect(coding(tiny), tiny).toBe(2)
-    for (const small of ['qwen3:8b', 'claude-haiku-5-5', 'gemini-3-flash', 'gpt-5-mini']) expect(coding(small), small).toBe(3)
-    for (const large of ['gemini-3-pro', 'gemma3:27b', 'qwen3:30b-a3b', 'gpt-oss:120b', 'claude-opus-5-6']) expect(coding(large), large).toBe(4)
-    const agent: Connection = { id: 'a', kind: 'opencode', label: 'opencode', baseURL: '' }
-    const { members } = withModels({ ...DEFAULT_SETTINGS, connections: [agent] }, agent, [{ id: 'ollama/qwen3:1.7b', name: 'x', maxOutput: null }, { id: 'opencode/deepseek-v4.1-flash-free', name: 'y', maxOutput: null }])
-    expect(members.map((m) => m.strengths.coding)).toEqual([2, 5])
   })
   it('refuses to send a key unencrypted across the internet', () => {
     expect(() => checkServerURL('http://example.com/v1', true)).toThrow(/https/)

@@ -157,9 +157,9 @@ describe('setting agents up', () => {
     expect(await findProgram(process.execPath)).toBe(process.execPath)
     expect(await findProgram('no-such-program-here')).toBeNull()
   })
-  it('names members after the agent running them, and rates them for coding', () => {
+  it('names members after the agent running them, and rates them for the model they use', () => {
     const connection: Connection = { id: 'c', kind: 'opencode', label: 'opencode', baseURL: '' }
     const settings = withModels({ ...DEFAULT_SETTINGS, connections: [connection] }, connection, [{ id: 'x/big', name: 'OpenCode / Big Pickle', maxOutput: null }])
-    expect(settings.members[0]).toMatchObject({ name: 'opencode: Big Pickle', strengths: { coding: 5, quick: 1 } })
+    expect(settings.members[0]).toMatchObject({ name: 'opencode: Big Pickle', strengths: { coding: 4, quick: 1 } })
   })
 })
