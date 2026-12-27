@@ -1,23 +1,49 @@
-# Settle appId before the first public release. Changing it later makes systems treat the app as a different one.
-appId: local.tributary.desktop
+# Don't change appId once people have installed the app: systems would treat it as a different one.
+appId: io.github.nimblebrisk.tributary
 productName: Tributary
 directories:
   output: dist
   buildResources: build
+# Libraries are bundled into out/ by the build, so node_modules isn't needed.
 files:
   - out/**
   - package.json
+  - '!node_modules'
+extraResources:
+  - { from: LICENSE, to: licenses/tributary.txt }
+  - { from: out/main/licenses.md, to: licenses/libraries.md }
+  - { from: out/renderer/licenses.md, to: licenses/window-libraries.md }
+  - { from: build/licenses, to: licenses }
+# No library needs compiling.
+npmRebuild: false
+# Releases are made by .github/workflows/release.yml.
+publish: null
 mac:
   category: public.app-category.productivity
+  artifactName: ${productName}-${version}-mac.${ext}
+  # Without a certificate, Apple's chips only run an app that at least has this kind of signature. It can't be
+  # combined with the hardened runtime. With a certificate, remove both lines and set up notarization.
+  identity: '-'
+  hardenedRuntime: false
   target:
-    - { target: dmg, arch: [x64, arm64] }
+    # One file for both kinds of Mac, so nobody has to know which they have.
+    - { target: dmg, arch: [universal] }
 win:
+  artifactName: ${productName}-${version}-windows.${ext}
   target:
+    # This also makes one installer for both.
     - { target: nsis, arch: [x64, arm64] }
 nsis:
   oneClick: true
 linux:
   category: Utility
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  maintainer: nimblebrisk <367744697+nimblebrisk@users.noreply.github.com>
+  vendor: nimblebrisk
+  syncDesktopName: true
   target:
-    - { target: AppImage, arch: [x64, arm64, armv7l] }
-    - { target: tar.gz, arch: [x64, arm64, armv7l] }
+    - { target: AppImage, arch: [x64, arm64] }
+    - { target: deb, arch: [x64, arm64] }
+# The older AppImage format needs FUSE 2, which many systems no longer come with.
+toolsets:
+  appimage: 1.0.3

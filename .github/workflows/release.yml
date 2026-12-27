@@ -1,0 +1,85 @@
+# Tests and builds the app on each system, and opens the finished app there to check that it works.
+# Pushing a tag such as v0.2.0 also puts the installers in a draft release, for someone to look over and
+# publish. Started by hand from the Actions page, it only builds and checks.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  draft:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+      - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Tributary ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+
+  build:
+    needs: draft
+    # The draft is skipped when this is started by hand.
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-latest }
+          - { system: windows, runner: windows-latest }
+          - { system: mac, runner: macos-latest }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist
+
+      # Each of these starts from the file people download, not from the build folder.
+      - name: Install and open the app (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb ./dist/Tributary-*-linux-amd64.deb
+          xvfb-run -a node scripts/check-package.mjs /opt/Tributary/tributary linux-deb.png
+          xvfb-run -a node scripts/check-package.mjs "$(ls "$PWD"/dist/*-x86_64.AppImage)" linux-appimage.png
+      - name: Install and open the app (Windows)
+        if: matrix.system == 'windows'
+        run: |
+          powershell -Command 'Start-Process -Wait (Get-Item dist/*-windows.exe) -ArgumentList /S'
+          node scripts/check-package.mjs "$LOCALAPPDATA/Programs/tributary/Tributary.exe" windows.png
+      - name: Install and open the app (Mac)
+        if: matrix.system == 'mac'
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/tributary dist/*-mac.dmg
+          cp -R /tmp/tributary/Tributary.app /Applications/
+          codesign --verify --deep --strict /Applications/Tributary.app
+          lipo -archs /Applications/Tributary.app/Contents/MacOS/Tributary
+          node scripts/check-package.mjs /Applications/Tributary.app/Contents/MacOS/Tributary mac.png
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: 'pictures-${{ matrix.system }}', path: '*.png', if-no-files-found: ignore, retention-days: 5 }
+      - name: Add the installers to the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          gh release upload "$GITHUB_REF_NAME" --clobber dist/*.dmg dist/*.exe dist/*.AppImage dist/*.deb

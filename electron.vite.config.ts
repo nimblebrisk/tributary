@@ -21,11 +21,12 @@ const contentSecurityPolicy = {
 const alias = { '@shared': fileURLToPath(new URL('./src/shared', import.meta.url)) }
 
 export default defineConfig({
-  main: { resolve: { alias } },
+  // The licences of the libraries in each part go into the installers.
+  main: { resolve: { alias }, build: { license: { fileName: 'licenses.md' } } },
   // A sandboxed preload script has to be CommonJS.
   preload: {
     resolve: { alias },
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } }
   },
-  renderer: { resolve: { alias }, plugins: [react(), contentSecurityPolicy] }
+  renderer: { resolve: { alias }, build: { license: { fileName: 'licenses.md' } }, plugins: [react(), contentSecurityPolicy] }
 })

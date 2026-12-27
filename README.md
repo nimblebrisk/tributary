@@ -3,9 +3,11 @@
 Many AIs, one answer. Connect the AI providers you use, and Tributary splits each request into parts, gives every
 part to whichever model you've rated best at that kind of work, runs them side by side, and combines the results.
 
-It's a desktop app for Windows, macOS and Linux, on x64 and ARM.
+It's a desktop app for Windows, macOS and Linux, on x64 and 64-bit ARM. Get it from the
+[Releases page](https://github.com/nimblebrisk/tributary/releases), which says which file you need and how to open it the
+first time.
 
-## Run it
+## Run it from source
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
@@ -23,6 +25,22 @@ Once the packages are installed, `node --run dev` does the same thing without np
 | `npm run test:agents` | Checks that the installed opencode and Kilo stay within bounds |
 | `npm run typecheck` | Checks types |
 | `npm run dist` | Builds installers for the system you're on, into `dist/` |
+
+## Make a release
+
+1. Run `node scripts/update-prices.mjs`, change `version` in `package.json` and `package-lock.json`, and commit.
+2. Push a tag with the same version, such as `v0.2.0`.
+3. GitHub tests the app on Windows, macOS and Linux, builds the installers, and opens each finished app to check that it
+   works. Then it puts the installers in a draft release. Pictures of each window are kept with the run for five days.
+4. Look it over and publish the draft from the Releases page.
+
+To build and check without making a release, start **Release** by hand from the Actions page. ARM versions, and the
+Intel half of the Mac app, are built but not opened.
+
+Nothing is signed with a paid certificate, so Windows and macOS warn people the first time. A certificate would be set
+up in `electron-builder.yml`. Until then, macOS may also ask for permission to use saved keys after each update.
+
+The licences of everything included are in the app's `licenses` folder, inside `resources`.
 
 ## How a request flows
 
@@ -162,3 +180,12 @@ tools, and very small models make mistakes with them.
 - What you type, any files you attach to a message, and any files the AIs open in a folder you attach, goes to the providers
   you connect, and results from one may be sent to another as part of a task. Changed files are also sent to the model
   that checks them.
+
+## Problems and licence
+
+Report bugs on the [Issues page](https://github.com/nimblebrisk/tributary/issues), without including any API keys. For a
+security problem, use [this private form](https://github.com/nimblebrisk/tributary/security/advisories/new) instead.
+
+Copyright © 2026 nimblebrisk. Tributary is free software under the [GNU General Public License, version 3](LICENSE): you can
+use, share and change it, but if you share a changed version, its source has to be available under the same licence. It
+comes with no warranty.
