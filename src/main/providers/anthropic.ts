@@ -30,7 +30,7 @@ export class AnthropicProvider implements Provider {
       const models: ModelOption[] = []
       for await (const model of this.client.models.list()) {
         if (model.lifecycle === 'retired') continue
-        models.push({ id: model.id, name: model.display_name, maxOutput: model.max_tokens })
+        models.push({ id: model.id, name: model.display_name, maxOutput: model.max_tokens, images: model.capabilities?.image_input.supported })
       }
       return models
     } catch (error) {
@@ -40,7 +40,13 @@ export class AnthropicProvider implements Provider {
 
   async generate(request: GenerateRequest): Promise<GenerateResult> {
     const { model, signal, tools } = request
-    const messages: Anthropic.Beta.BetaMessageParam[] = [...request.messages]
+    const messages: Anthropic.Beta.BetaMessageParam[] = request.messages.map(({ role, content, images = [] }) => ({
+      role,
+      content: images.length === 0 ? content : [
+        ...images.map(({ type, data }) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: type, data } })),
+        { type: 'text' as const, text: content }
+      ]
+    }))
     const reply = new Reply(request.onText)
     const tokens = { input: 0, output: 0 }
     let servedBy: string | undefined

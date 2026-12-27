@@ -38,13 +38,17 @@ export class OllamaProvider implements Provider {
 
   async listModels(): Promise<ModelOption[]> {
     const response = await this.fetch('/api/tags')
-    const { models } = z.object({ models: z.array(z.object({ name: z.string() })) }).parse(await response.json())
-    return models.filter(({ name }) => !NOT_CHAT.test(name)).map(({ name }) => ({ id: name, name, maxOutput: null }))
+    const { models } = z.object({ models: z.array(z.object({ name: z.string(), capabilities: z.array(z.string()).optional() })) }).parse(await response.json())
+    return models.filter(({ name }) => !NOT_CHAT.test(name)).map(({ name, capabilities }) => ({
+      id: name, name, maxOutput: null, ...(capabilities && { images: capabilities.includes('vision') })
+    }))
   }
 
   async generate(request: GenerateRequest): Promise<GenerateResult> {
     const { tools, signal, model } = request
-    const messages: object[] = [{ role: 'system', content: request.system }, ...request.messages]
+    const messages: object[] = [{ role: 'system', content: request.system }, ...request.messages.map(({ role, content, images }) => ({
+      role, content, ...(images?.length && { images: images.map(({ data }) => data) })
+    }))]
     const reply = new Reply(request.onText)
     const tokens = { input: 0, output: 0 }
 

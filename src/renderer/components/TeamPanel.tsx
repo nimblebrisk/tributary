@@ -224,7 +224,7 @@ function ModelPicker({ connection, members }: { connection: Connection; members:
   }
 
   const toggle = (model: ModelOption): void => {
-    const kept = members.map((m) => ({ id: m.model, name: m.name, maxOutput: m.maxOutput }))
+    const kept = members.map((m) => ({ id: m.model, name: m.name, maxOutput: m.maxOutput, images: m.images }))
     void setModels(connection.id, chosen.has(model.id) ? kept.filter((m) => m.id !== model.id) : [...kept, model])
   }
   return (

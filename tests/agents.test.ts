@@ -105,6 +105,15 @@ describe('talking to an agent', () => {
     expect(await readFile(log, 'utf8')).toMatch(/Be nice\.[\s\S]*no files[\s\S]*<user>\nfirst\n<\/user>\n<assistant>\nreply[\s\S]*second$/)
     await expect(fake('chat').generate(request({ model: 'gone' }))).rejects.toMatchObject({ kind: 'missing' })
   })
+  it('passes on images only if it takes them', async () => {
+    const messages = [{ role: 'user' as const, content: 'look', images: [{ name: 'cat.png', type: 'image/png' as const, data: 'QUJD' }] }]
+    expect((await fake('sees').generate(request({ messages }))).text).toBe('image/png QUJD, text')
+    await expect(fake('chat').generate(request({ messages }))).rejects.toThrow('Fake can\'t look at images.')
+    // An image from earlier in the conversation shouldn't stop it from answering now.
+    const log = join(base, 'log')
+    await fake('chat', log).generate(request({ messages: [...messages, { role: 'assistant', content: 'a cat' }, { role: 'user', content: 'thanks' }] }))
+    expect(await readFile(log, 'utf8')).toContain('[The user attached an image, "cat.png"')
+  })
   it('explains what went wrong', async () => {
     await expect(fake('signed-out').listModels()).rejects.toMatchObject({ kind: 'auth' })
     await expect(fake('no-models').listModels()).rejects.toThrow('Fake has no models to use yet. Sign in to it')

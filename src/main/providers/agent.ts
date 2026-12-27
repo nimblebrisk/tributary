@@ -8,7 +8,7 @@ import { KNOWN_AGENTS, RULED_AGENT } from '../agents/known'
 import { findProgram, launch, shutDown, splitCommand, type AgentProcess } from '../agents/launch'
 import { FileProblem } from '../files/folder'
 import { Reply } from './steps'
-import { ProviderError, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { ProviderError, withoutImages, type GenerateRequest, type GenerateResult, type Provider } from './types'
 
 const START_TIMEOUT = 60_000
 const STOP_GRACE = 1000
@@ -21,6 +21,7 @@ interface Session {
   context: acp.ClientContext
   id: string
   model: { configId: string; current: string; options: ModelOption[] } | null
+  takesImages: boolean
 }
 
 interface Handlers {
@@ -85,7 +86,8 @@ export class AgentProvider implements Provider {
       },
       onBlocked: (what) => { blocked = what }
     }
-    return this.withSession(dir, handlers, request.signal, async ({ context, id, model }) => {
+    return this.withSession(dir, handlers, request.signal, async ({ context, id, model, takesImages }) => {
+      if (!takesImages && request.messages.at(-1)?.images?.length) throw new ProviderError('other', `${this.label} can't look at images.`)
       if (model && request.model !== DEFAULT_MODEL && request.model !== model.current) {
         if (!model.options.some((option) => option.id === request.model)) {
           throw new ProviderError('missing', `${this.label} no longer offers that model. Choose another under Team.`)
@@ -94,8 +96,13 @@ export class AgentProvider implements Provider {
       }
       const cancel = (): void => void context.notify('session/cancel', { sessionId: id }).catch(() => {})
       request.signal.addEventListener('abort', cancel, { once: true })
+      const prompt: acp.ContentBlock[] = [
+        ...(takesImages ? request.messages : []).flatMap(({ images = [] }) =>
+          images.map(({ type, data }) => ({ type: 'image' as const, mimeType: type, data }))),
+        { type: 'text', text: promptText(takesImages ? request : { ...request, messages: withoutImages(request.messages) }, canEdit) }
+      ]
       const { stopReason, ...rest } = await context.request('session/prompt', {
-        sessionId: id, prompt: [{ type: 'text', text: promptText(request, canEdit) }]
+        sessionId: id, prompt
       })
       request.signal.removeEventListener('abort', cancel)
       request.signal.throwIfAborted()
@@ -144,7 +151,7 @@ export class AgentProvider implements Provider {
           throw new ProviderError('other', `${this.label} didn't accept ${APP_NAME}'s safety rules, so it wasn't given any work.`)
         }
         try {
-          return await use({ context, id: sessionId, model: modelsIn(configOptions ?? []) })
+          return await use({ context, id: sessionId, model: modelsIn(configOptions ?? []), takesImages: agentCapabilities?.promptCapabilities?.image === true })
         } finally {
           // These sessions belong to this app, so don't leave them in the agent's own history.
           if (agentCapabilities?.sessionCapabilities?.delete) {

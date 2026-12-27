@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, session, shell } from 'electron'
-import { APP_NAME } from '@shared/brand'
+import { APP_ID, APP_NAME } from '@shared/brand'
 import { registerRequests } from './ipc'
 import type { Runs } from './runs'
 import { Secrets } from './secrets'
@@ -17,6 +17,7 @@ if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store')
 }
 
 app.setName(APP_NAME)
+app.setAppUserModelId(APP_ID)
 
 let window: BrowserWindow | null = null
 let runs: Runs | null = null

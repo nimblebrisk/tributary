@@ -16,18 +16,19 @@ export function rank(skill: Skill, members: Member[], load: Map<string, number>)
   )
 }
 
-function explain(skill: Skill, chosen: Member, members: Member[]): string {
+/** `among` describes who was considered, if it wasn't the whole team, such as " who can look at images". */
+function explain(skill: Skill, chosen: Member, members: Member[], among: string): string {
   const label = SKILL_INFO[skill].label.toLowerCase()
   const score = chosen.strengths[skill]
-  if (members.length === 1) return 'The only one on your team.'
-  if (score === 0) return `Nobody on your team is rated for ${label}, so this went to whoever was free.`
+  if (members.length === 1) return `The only one on your team${among}.`
+  if (score === 0) return `Nobody on your team${among} is rated for ${label}, so this went to whoever was free.`
   const tied = members.filter((member) => member.strengths[skill] === score).length > 1
   return tied
-    ? `Tied for best on your team at ${label} (${score}/5), with the lightest load.`
-    : `Best on your team at ${label} (${score}/5).`
+    ? `Tied for best on your team${among} at ${label} (${score}/5), with the lightest load.`
+    : `Best on your team${among} at ${label} (${score}/5).`
 }
 
-export function assign(planned: PlannedTask[], members: Member[]): Task[] {
+export function assign(planned: PlannedTask[], members: Member[], among = ''): Task[] {
   const load = new Map<string, number>()
   return planned.map((task) => {
     const chosen = rank(task.skill, members, load)[0]
@@ -36,7 +37,7 @@ export function assign(planned: PlannedTask[], members: Member[]): Task[] {
     return {
       ...task,
       memberId: chosen.id, memberName: chosen.name, color: chosen.color,
-      reason: explain(task.skill, chosen, members),
+      reason: explain(task.skill, chosen, members, among),
       status: 'waiting', output: '', error: null, handoffs: [], notes: [], activity: [], check: null
     }
   })

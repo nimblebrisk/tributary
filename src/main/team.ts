@@ -19,7 +19,7 @@ export function withModels(settings: Settings, connection: Connection, models: M
     if (connection.kind === 'demo' && best) strengths[best] = 5
     members.push({
       id: `${connection.id}/${model.id}`, connectionId: connection.id, model: model.id, name: memberName(connection, model),
-      color: nextColor(members), maxOutput: model.maxOutput, strengths
+      color: nextColor(members), maxOutput: model.maxOutput, images: model.images, strengths
     })
   }
   return dropMissingLead({ ...settings, members })

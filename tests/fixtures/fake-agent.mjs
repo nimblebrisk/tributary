@@ -16,7 +16,7 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 })
 
 const handlers = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'fake', version: '1.0.0' }, agentCapabilities: {} }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'fake', version: '1.0.0' }, agentCapabilities: { promptCapabilities: { image: mode === 'sees' } } }),
   'session/new': (params) => {
     if (mode === 'signed-out') throw { code: -32000, message: 'Authentication required' }
     cwd = params.cwd
@@ -26,6 +26,7 @@ const handlers = {
   },
   'session/set_config_option': ({ value }) => { text('s', `[${value}]`); return { configOptions: [] } },
   'session/prompt': async ({ sessionId, prompt }) => {
+    if (mode === 'sees') { text(sessionId, prompt.map((part) => part.text ? 'text' : `${part.mimeType} ${part.data}`).join(', ')); return { stopReason: 'end_turn' } }
     if (log) appendFileSync(log, prompt[0].text)
     if (mode === 'crash') { process.stderr.write('starting\nout of memory\n    at run (/app/x.js:1:2)\n    at main (/app/x.js:9:9)\n'); process.exit(3) }
     if (mode === 'hang') { text(sessionId, 'thinking'); return new Promise(() => {}) }

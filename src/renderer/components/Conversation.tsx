@@ -1,8 +1,10 @@
+import { Check, Copy, Pencil, RotateCcw } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isActive, type Conversation as ConversationData, type Turn } from '@shared/types'
 import { describeCheck, quoteProblem } from '../checks'
 import { animate, Follower } from '../motion'
-import { useApp } from '../state'
+import { useApp, useBusy } from '../state'
+import { SentFiles } from './Attachments'
 import { Changes } from './Changes'
 import { Flow } from './Flow'
 import { Markdown } from './Markdown'
@@ -10,8 +12,10 @@ import { Markdown } from './Markdown'
 export function Conversation({ conversation }: { conversation: ConversationData }) {
   const scroller = useRef<HTMLDivElement>(null)
   const follower = useRef<Follower>(null)
+  const busy = useBusy()
+  const newest = conversation.turns.at(-1)
   const count = conversation.turns.length
-  const seen = useRef(isNew(conversation.turns.at(-1)) ? count - 1 : count)
+  const seen = useRef(isNew(newest) ? { id: undefined, count: count - 1 } : { id: newest?.id, count })
 
   useLayoutEffect(() => {
     const started = new Follower(scroller.current!)
@@ -22,16 +26,17 @@ export function Conversation({ conversation }: { conversation: ConversationData 
 
   // Keep the newest text in view, unless the reader has scrolled up.
   useLayoutEffect(() => {
-    const sent = count > seen.current
-    seen.current = count
-    if (sent) launch(scroller.current!)
+    const sent = newest?.id !== seen.current.id
+    // An edited or repeated message is already in its place.
+    if (sent && count > seen.current.count) launch(scroller.current!)
+    seen.current = { id: newest?.id, count }
     follower.current?.follow({ restart: sent })
-  }, [conversation, count])
+  }, [conversation, newest?.id, count])
 
   return (
     <div ref={scroller} className="scroller" onScroll={() => follower.current?.onScroll()}>
       <div className="column">
-        {conversation.turns.map((turn) => <TurnView key={turn.id} turn={turn} />)}
+        {conversation.turns.map((turn) => <TurnView key={turn.id} conversationId={conversation.id} turn={turn} busy={busy} />)}
       </div>
     </div>
   )
@@ -41,14 +46,16 @@ const isNew = (turn: Turn | undefined): boolean => turn?.status === 'planning' &
 
 /** Sends the newest message up out of the box it was typed in. */
 function launch(scroller: HTMLElement): void {
-  const message = scroller.querySelector('.turn:last-child > .prompt')
+  const message = scroller.querySelector('.turn:last-child > .prompt-row')
   const box = document.querySelector('.composer')
   if (!message || !box) return
   const distance = Math.max(0, box.getBoundingClientRect().top - message.getBoundingClientRect().top)
   animate(message, [{ translate: `0 ${distance}px`, scale: 0.7, opacity: 0 }, { opacity: 1, offset: 0.25 }, {}], 750, 'spring')
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+function TurnView({ conversationId, turn, busy }: { conversationId: string; turn: Turn; busy: boolean }) {
+  const redo = useApp((s) => s.redo)
+  const [editing, setEditing] = useState(false)
   const showTask = useApp((s) => s.showTask)
   // Only what happens while you watch is animated, not old conversations as you open them.
   const [live] = useState(() => isActive(turn))
@@ -58,7 +65,20 @@ function TurnView({ turn }: { turn: Turn }) {
   const checks = turn.tasks.filter(({ check }) => check && (check.status === 'concern' || (only && !['checking', 'fixing'].includes(check.status))))
   return (
     <article className="turn" data-live={live || undefined}>
-      <p className="prompt">{turn.prompt}</p>
+      {turn.attachments.length > 0 && <SentFiles conversationId={conversationId} files={turn.attachments} />}
+      {editing && !busy ? (
+        <EditPrompt
+          text={turn.prompt} onCancel={() => setEditing(false)}
+          onSend={(text) => void redo(turn.id, text).then((sent) => { if (sent) setEditing(false) })}
+        />
+      ) : (
+        <div className="prompt-row">
+          {!busy && (
+            <button className="icon-button quiet" onClick={() => setEditing(true)} aria-label="Edit this message" title="Edit"><Pencil size={14} /></button>
+          )}
+          <p className="prompt">{turn.prompt}</p>
+        </div>
+      )}
 
       {turn.status === 'planning' && <p className="status working">{turn.leadName} is deciding how to split this up</p>}
       {turn.tasks.length > 1 && <Flow turn={turn} />}
@@ -88,9 +108,57 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.status === 'failed' && <p className="status problem">{turn.error}</p>}
       {turn.status === 'stopped' && <p className="status">Stopped.</p>}
       {[...turn.notes, ...(only?.notes ?? [])].map((note, i) => <p key={i} className="status">{note}</p>)}
-      {!isActive(turn) && input + output > 0 && (
-        <p className="tokens">{(input + output).toLocaleString()} tokens</p>
+      {!isActive(turn) && (
+        <div className="turn-end">
+          {turn.answer && <CopyAnswer text={turn.answer} />}
+          {!busy && (
+            <button className="icon-button quiet" onClick={() => void redo(turn.id, null)} aria-label="Try again" title="Try again"><RotateCcw size={14} /></button>
+          )}
+          {input + output > 0 && <span className="tokens">{(input + output).toLocaleString()} tokens</span>}
+        </div>
       )}
     </article>
+  )
+}
+
+function CopyAnswer({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = (): void => void navigator.clipboard.writeText(text).then(() => {
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  })
+  return (
+    <button className="icon-button quiet" onClick={copy} aria-label="Copy answer" title="Copy">
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </button>
+  )
+}
+
+function EditPrompt({ text, onCancel, onSend }: { text: string; onCancel: () => void; onSend: (text: string) => void }) {
+  const [draft, setDraft] = useState(text)
+  const wording = draft.trim()
+  const send = (): void => { if (wording) onSend(wording) }
+  return (
+    <form className="prompt-edit" onSubmit={(event) => { event.preventDefault(); send() }}>
+      <textarea
+        autoFocus value={draft} aria-label="Edit your message"
+        onFocus={(event) => event.target.setSelectionRange(text.length, text.length)}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault()
+            send()
+          } else if (event.key === 'Escape') {
+            event.stopPropagation()
+            onCancel()
+          }
+        }}
+      />
+      <div>
+        <button type="button" className="button small" onClick={onCancel}>Cancel</button>
+        <button className="button primary small" disabled={!wording}>Send</button>
+      </div>
+    </form>
   )
 }

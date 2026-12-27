@@ -1,4 +1,4 @@
-import type { FileChange, Task, Turn } from './types'
+import type { Attachment, FileChange, Task, Turn } from './types'
 
 /**
  * Everything that can happen during a turn. The main process and the window both
@@ -17,9 +17,9 @@ export type RunEvent =
   | { type: 'tokens'; input: number; output: number }
   | { type: 'finished'; status: 'done' | 'failed' | 'stopped'; error: string | null }
 
-export function newTurn(id: string, prompt: string, leadName: string, now: number, folder: string | null = null): Turn {
+export function newTurn(id: string, prompt: string, leadName: string, now: number, folder: string | null = null, attachments: Attachment[] = []): Turn {
   return {
-    id, prompt, leadName, folder, createdAt: now,
+    id, prompt, leadName, folder, attachments, createdAt: now,
     status: 'planning', tasks: [], answer: '', error: null, notes: [], tokens: { input: 0, output: 0 },
     changes: [], changesStatus: 'proposed'
   }

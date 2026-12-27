@@ -2,7 +2,7 @@ import OpenAI from 'openai'
 import { zodResponseFormat } from 'openai/helpers/zod'
 import type { ModelOption, ProviderKind } from '@shared/types'
 import { jsonSchema, MAX_STEPS, parseArguments, Reply, runTool } from './steps'
-import { errorFromStatus, ProviderError, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { dataURL, errorFromStatus, ProviderError, type ChatMessage, type GenerateRequest, type GenerateResult, type Provider } from './types'
 
 type Message = OpenAI.ChatCompletionMessageParam
 type ToolCall = OpenAI.ChatCompletionMessageFunctionToolCall
@@ -32,8 +32,12 @@ export class OpenAICompatibleProvider implements Provider {
       for await (const model of this.client.models.list()) {
         const id = model.id.replace(/^models\//, '')
         if (NOT_CHAT.test(id)) continue
-        const name = (model as { name?: unknown }).name
-        models.push({ id, name: typeof name === 'string' ? name : id, maxOutput: null })
+        // OpenRouter says more about each model than the usual format does.
+        const { name, architecture } = model as { name?: unknown; architecture?: { input_modalities?: unknown } }
+        const takes = architecture?.input_modalities
+        models.push({
+          id, name: typeof name === 'string' ? name : id, maxOutput: null, ...(Array.isArray(takes) && { images: takes.includes('image') })
+        })
       }
       return models
     } catch (error) {
@@ -60,7 +64,7 @@ export class OpenAICompatibleProvider implements Provider {
   /** Runs one reply to the end, including any tools the model asks for along the way. */
   protected async converse(request: GenerateRequest, useSchema: boolean): Promise<GenerateResult> {
     const { tools, signal } = request
-    const messages: Message[] = [{ role: 'system', content: request.system }, ...request.messages]
+    const messages: Message[] = [{ role: 'system', content: request.system }, ...request.messages.map(toParam)]
     const reply = new Reply(request.onText)
     const tokens = { input: 0, output: 0 }
 
@@ -125,6 +129,17 @@ export class OpenAICompatibleProvider implements Provider {
     if (error instanceof OpenAI.APIConnectionError) return errorFromStatus(this.label, undefined, '')
     if (error instanceof OpenAI.APIError) return errorFromStatus(this.label, error.status, error.message)
     return error
+  }
+}
+
+function toParam({ role, content, images = [] }: ChatMessage): Message {
+  if (role === 'assistant' || images.length === 0) return { role, content }
+  return {
+    role,
+    content: [
+      ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: dataURL(image) } })),
+      { type: 'text' as const, text: content }
+    ]
   }
 }
 

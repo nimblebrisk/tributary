@@ -1,8 +1,9 @@
 import { applyEvent, type RunEvent } from '@shared/run'
 import type { Check, Member, Task, Turn } from '@shared/types'
+import type { AttachedFile } from '../files/attachments'
 import type { Draft } from '../files/draft'
 import { fileTools } from '../files/tools'
-import { ProviderError, type ChatMessage, type Checkout, type GenerateRequest, type GenerateResult } from '../providers/types'
+import { ProviderError, withoutImages, type ChatMessage, type Checkout, type GenerateRequest, type GenerateResult, type ImageFile } from '../providers/types'
 import { checkersFor, noCheckerNote, parseVerdict, VerdictSchema } from './check'
 import { parsePlan, PlanSchema } from './plan'
 import { CHECK_SYSTEM, checkPrompt, DIRECT_SYSTEM, filesNote, fixPrompt, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, TASK_SYSTEM, taskPrompt } from './prompts'
@@ -15,7 +16,11 @@ export interface RunOptions {
   /** Earlier turns of the conversation, oldest first. */
   history: Turn[]
   members: Member[]
+  /** Who was picked from, if it wasn't the whole team. See `assign`. */
+  among?: string
   lead: Member
+  /** What's in the files attached to this turn and earlier ones, by id. */
+  files?: Map<string, AttachedFile>
   maxParallel: number
   /** Have a second member check tasks that change files. */
   checkWork?: boolean
@@ -31,6 +36,8 @@ export interface RunOptions {
 const MAX_ATTEMPTS = 3
 /** How many members to ask for a check, if the first can't give one. */
 const MAX_CHECKERS = 2
+/** Characters of encoded images to send with a request. Beyond this, the oldest are left out. */
+const MAX_IMAGES = 20_000_000
 
 /** Plans a request, runs its tasks across the team, and writes the final answer. Never throws. */
 export async function runTurn(options: RunOptions): Promise<Turn> {
@@ -41,7 +48,8 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     options.emit(event)
   }
   const getTask = (id: string): Task => turn.tasks.find((task) => task.id === id)!
-  const history = toMessages(options.history)
+  const { history, request, images } = toMessages(options.history, turn, options.files ?? new Map())
+  const fromUser = (content: string): ChatMessage => ({ role: 'user', content, ...(images.length > 0 && { images }) })
   const aboutFiles = draft ? filesNote(options.history.at(-1)) : ''
 
   const finish = (status: 'done' | 'failed' | 'stopped', error: string | null): void => {
@@ -50,7 +58,8 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
   }
 
   const call: Generate = async (member, request) => {
-    const result = await generate(member, request)
+    const messages = member.images === false ? withoutImages(request.messages) : request.messages
+    const result = await generate(member, { ...request, messages })
     emit({ type: 'tokens', ...result.tokens })
     return result
   }
@@ -62,7 +71,7 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     try {
       const result = await call(lead, {
         system: PLAN_SYSTEM + (draft ? planFilesNote((await draft.paths()).paths) : ''),
-        messages: [...history, { role: 'user', content: turn.prompt }],
+        messages: [...history, fromUser(request)],
         schema: { name: 'plan', shape: PlanSchema },
         signal
       })
@@ -120,7 +129,7 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     const others = rank(task.skill, members, loadNow()).filter((member) => member.id !== assigned.id)
     const inputs = task.dependsOn.map(getTask)
     const messages: ChatMessage[] = [
-      ...history, { role: 'user', content: direct ? turn.prompt : taskPrompt(turn.prompt, task, inputs, turn.tasks) }
+      ...history, fromUser(direct ? request : taskPrompt(request, task, inputs, turn.tasks))
     ]
     const say = (text: string): void => emit(direct ? { type: 'answer-text', text } : { type: 'task-text', id, text })
 
@@ -168,13 +177,13 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
 
     /** Returns the problem found, or '' if there is none. Throws if nobody could say. */
     const ask = async (checkers: Member[], text: string, earlier: string): Promise<{ checker: Member; problem: string }> => {
-      const prompt = checkPrompt(turn.prompt, task, turn.tasks, text, draft.changesBy(id, correction), (path) => draft.unsaved(path), earlier)
+      const prompt = checkPrompt(request, task, turn.tasks, text, draft.changesBy(id, correction), (path) => draft.unsaved(path), earlier)
       let failure: unknown
       for (const checker of checkers.slice(0, MAX_CHECKERS)) {
         set({ status: 'checking', memberName: checker.name })
         try {
           const result = await call(checker, {
-            system: CHECK_SYSTEM, messages: [...history, { role: 'user', content: prompt.text }],
+            system: CHECK_SYSTEM, messages: [...history, fromUser(prompt.text)],
             schema: { name: 'verdict', shape: VerdictSchema }, careful: true, signal
           })
           const problem = parseVerdict(result.text)
@@ -263,7 +272,7 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     try {
       const result = await call(lead, {
         system: MERGE_SYSTEM,
-        messages: [...history, { role: 'user', content: mergePrompt(turn.prompt, turn.tasks, draft?.changes() ?? []) }],
+        messages: [...history, fromUser(mergePrompt(request, turn.tasks, draft?.changes() ?? []))],
         onText: (text) => emit({ type: 'answer-text', text }),
         signal
       })
@@ -282,7 +291,7 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
   try {
     const planned = await plan()
     signal.throwIfAborted()
-    emit({ type: 'planned', tasks: assign(planned, members) })
+    emit({ type: 'planned', tasks: assign(planned, members, options.among) })
 
     const [only] = turn.tasks
     if (turn.tasks.length === 1 && only) await work(only.id, true)
@@ -307,13 +316,33 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
   return turn
 }
 
-function toMessages(history: Turn[]): ChatMessage[] {
-  return history
-    .filter((turn) => turn.status === 'done' && turn.answer.trim())
-    .flatMap((turn) => [
-      { role: 'user' as const, content: turn.prompt },
-      { role: 'assistant' as const, content: turn.answer }
-    ])
+/** Puts attached files into the messages they came with. Text joins the message; images travel beside it. */
+function toMessages(
+  earlier: Turn[], turn: Turn, files: Map<string, AttachedFile>
+): { history: ChatMessage[]; request: string; images: ImageFile[] } {
+  let left = MAX_IMAGES
+  const read = ({ prompt, attachments }: Turn): { content: string; images: ImageFile[] } => {
+    const images: ImageFile[] = []
+    const texts = attachments.map(({ id, name }) => {
+      const file = files.get(id)
+      if (file && 'text' in file) return `<attached_file name=${JSON.stringify(name)}>\n${file.text}\n</attached_file>`
+      if (!file || file.image.data.length > left) return `[The user attached "${name}", but it's no longer available.]`
+      left -= file.image.data.length
+      images.push(file.image)
+      return ''
+    })
+    return { content: [prompt, ...texts.filter(Boolean)].join('\n\n'), images }
+  }
+  // Newest first, so it's the oldest images that are left out.
+  const { content: request, images } = read(turn)
+  const history = earlier
+    .filter(({ status, answer }) => status === 'done' && answer.trim())
+    .toReversed()
+    .map((past): ChatMessage[] => {
+      const { content, images: seen } = read(past)
+      return [{ role: 'user', content, ...(seen.length > 0 && { images: seen }) }, { role: 'assistant', content: past.answer }]
+    })
+  return { history: history.toReversed().flat(), request, images }
 }
 
 function messageOf(error: unknown): string {

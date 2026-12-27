@@ -43,6 +43,8 @@ export const MemberSchema = z.object({
   name: z.string().min(1).max(120),
   color: z.string(),
   maxOutput: z.number().int().positive().nullable(),
+  /** Whether it can look at images. Missing if its provider doesn't say. */
+  images: z.boolean().optional(),
   strengths: StrengthsSchema
 })
 export type Member = z.infer<typeof MemberSchema>
@@ -65,6 +67,7 @@ export interface ModelOption {
   id: string
   name: string
   maxOutput: number | null
+  images?: boolean | undefined
 }
 
 // ---------------------------------------------------------------- conversations
@@ -92,6 +95,14 @@ export const CheckSchema = z.object({
   note: z.string()
 })
 export type Check = z.infer<typeof CheckSchema>
+
+/** A file sent along with a message. Its contents are stored separately, under its id. */
+export const AttachmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(['image', 'text'])
+})
+export type Attachment = z.infer<typeof AttachmentSchema>
 
 // Fields with a default were added later. The default lets conversations saved without them still open.
 export const TaskSchema = z.object({
@@ -131,6 +142,7 @@ export const TurnSchema = z.object({
   tokens: z.object({ input: z.number(), output: z.number() }),
   /** The attached folder, if there was one. */
   folder: z.string().nullable().default(null),
+  attachments: z.array(AttachmentSchema).default([]),
   changes: z.array(FileChangeSchema).default([]),
   changesStatus: ChangesStatusSchema.default('proposed')
 })
@@ -147,5 +159,7 @@ export const ConversationSchema = z.object({
 })
 export type Conversation = z.infer<typeof ConversationSchema>
 export type ConversationSummary = Pick<Conversation, 'id' | 'title' | 'updatedAt'>
+/** `excerpt` is the text around the match, or '' if the match is in the title. */
+export interface SearchResult extends ConversationSummary { excerpt: string }
 
 export const isActive = (turn: Turn): boolean => ['planning', 'working', 'merging'].includes(turn.status)

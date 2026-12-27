@@ -1,9 +1,27 @@
 import type { z } from 'zod'
 import type { ModelOption } from '@shared/types'
 
+export interface ImageFile {
+  name: string
+  type: 'image/png' | 'image/jpeg'
+  /** Base64. */
+  data: string
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  /** Only on the user's messages. */
+  images?: ImageFile[] | undefined
+}
+
+export const dataURL = ({ type, data }: ImageFile): string => `data:${type};base64,${data}`
+
+/** Names each message's images in its text instead, for a model that can't look at them. */
+export function withoutImages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map(({ role, content, images = [] }) => ({
+    role, content: [...images.map(({ name }) => `[The user attached an image, "${name}", which you can't see.]`), content].join('\n\n')
+  }))
 }
 
 /** Something a model can ask the app to do partway through a reply. */

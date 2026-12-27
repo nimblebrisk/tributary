@@ -1,17 +1,21 @@
-import { ArrowUp, Folder, FolderPlus, Square, X } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, Folder, FolderPlus, Paperclip, Square, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { staysLocal } from '@shared/providers'
 import { useLens } from '../lens'
 import { Reveal } from '../motion'
 import { useApp, useBusy } from '../state'
+import { PendingFiles } from './Attachments'
 
 export function Composer() {
   const [text, setText] = useState('')
-  const { settings, current, folder, send, stop, showTeam, chooseFolder, removeFolder } = useApp()
+  const { settings, current, folder, files } = useApp()
+  const { send, stop, showTeam, chooseFolder, removeFolder, addFiles, removeFile } = useApp()
+  const hasTeam = settings.members.length > 0
+  const picker = useRef<HTMLInputElement>(null)
+  const dropping = useDrop(hasTeam ? addFiles : null)
   const busy = useBusy()
   const lens = useLens<HTMLFormElement>({ radius: 28, rim: 26, bend: 44, blur: 2 })
   const input = useRef<HTMLTextAreaElement>(null)
-  const hasTeam = settings.members.length > 0
   const colors = [...new Set(settings.members.map((m) => m.color))]
   const aura = [...colors, colors[0] ?? 'transparent'].join(', ')
 
@@ -37,7 +41,7 @@ export function Composer() {
   }
 
   return (
-    <form ref={lens} className="glass composer" data-busy={busy || undefined} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+    <form ref={lens} className="glass composer" data-busy={busy || undefined} data-dropping={dropping || undefined} onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <span className="aura" style={{ '--colors': aura } as React.CSSProperties} />
       <Reveal>{folder && (
         <div className="attached">
@@ -49,10 +53,25 @@ export function Composer() {
           <span>{staysLocal(settings) ? 'Files stay on this computer.' : 'Files the AIs open may go to any provider on your team.'} You approve any changes.</span>
         </div>
       )}</Reveal>
-      {hasTeam && !folder && (
-        <button type="button" className="icon-button attach" onClick={() => void chooseFolder()} disabled={busy} aria-label="Attach a folder" title="Attach a folder">
-          <FolderPlus size={19} />
-        </button>
+      <Reveal>{files.length > 0 && <PendingFiles files={files} onRemove={removeFile} />}</Reveal>
+      {hasTeam && (
+        <div className="attach">
+          <button type="button" className="icon-button" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach images or text files">
+            <Paperclip size={18} />
+          </button>
+          {!folder && (
+            <button type="button" className="icon-button" onClick={() => void chooseFolder()} disabled={busy} aria-label="Attach a folder" title="Attach a folder">
+              <FolderPlus size={19} />
+            </button>
+          )}
+          <input
+            ref={picker} type="file" multiple hidden
+            onChange={(event) => {
+              void addFiles([...event.target.files!])
+              event.target.value = '' // So the same file can be picked again.
+            }}
+          />
+        </div>
       )}
       <textarea
         ref={input}
@@ -62,6 +81,13 @@ export function Composer() {
         placeholder={current ? 'Ask a follow-up' : 'What are you working on?'}
         aria-label="Message"
         onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          const pasted = [...event.clipboardData.files]
+          // Copied text can bring a picture of itself along. The text is what was meant.
+          if (pasted.length === 0 || event.clipboardData.types.includes('text/plain')) return
+          event.preventDefault()
+          void addFiles(pasted)
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -82,4 +108,34 @@ export function Composer() {
       )}
     </form>
   )
+}
+
+/** Takes files dropped anywhere in the window. Returns whether some are being held over it. */
+function useDrop(onDrop: ((files: File[]) => void) | null): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!onDrop) return
+    const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false
+    const onDragOver = (event: DragEvent): void => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      setOver(true)
+    }
+    const onDragLeave = (event: DragEvent): void => { if (!event.relatedTarget) setOver(false) }
+    const onDropped = (event: DragEvent): void => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      setOver(false)
+      onDrop([...event.dataTransfer!.files])
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDropped)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDropped)
+    }
+  }, [onDrop])
+  return over
 }

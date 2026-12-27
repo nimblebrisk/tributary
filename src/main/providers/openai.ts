@@ -3,7 +3,7 @@ import { zodTextFormat } from 'openai/helpers/zod'
 import { toResponseInputItems } from 'openai/lib/responses/ResponseInputItems'
 import { OpenAICompatibleProvider } from './openaiCompatible'
 import { jsonSchema, MAX_STEPS, parseArguments, Reply, runTool } from './steps'
-import { errorFromStatus, ProviderError, type GenerateRequest, type GenerateResult } from './types'
+import { dataURL, errorFromStatus, ProviderError, type GenerateRequest, type GenerateResult } from './types'
 
 /** OpenAI itself. Its newest models can only use tools through the Responses API. */
 export class OpenAIProvider extends OpenAICompatibleProvider {
@@ -13,7 +13,13 @@ export class OpenAIProvider extends OpenAICompatibleProvider {
 
   protected override async converse(request: GenerateRequest, useSchema: boolean): Promise<GenerateResult> {
     const { tools, signal } = request
-    const input: OpenAI.Responses.ResponseInput = [...request.messages]
+    const input: OpenAI.Responses.ResponseInput = request.messages.map(({ role, content, images = [] }) => ({
+      role,
+      content: images.length === 0 ? content : [
+        ...images.map((image) => ({ type: 'input_image' as const, image_url: dataURL(image), detail: 'auto' as const })),
+        { type: 'input_text' as const, text: content }
+      ]
+    }))
     const reply = new Reply(request.onText)
     const tokens = { input: 0, output: 0 }
 

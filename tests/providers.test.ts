@@ -332,3 +332,37 @@ describe('Anthropic', () => {
     await expect(make(url).listModels()).rejects.toMatchObject({ kind: 'auth', message: "Anthropic didn't accept the API key." })
   })
 })
+
+describe('images', () => {
+  const picture = { name: 'cat.png', type: 'image/png' as const, data: 'QUJD' }
+  const messages = [{ role: 'user' as const, content: 'what is it?', images: [picture] }]
+  /** What the provider was sent. The empty reply makes it fail afterwards, which doesn't matter here. */
+  const sent = async (make: (url: string) => { generate(r: GenerateRequest): Promise<unknown> }): Promise<any> => {
+    const { url, seen } = await serve((_, r) => sse(r, []))
+    await make(url).generate(request({ messages })).catch(() => {})
+    close()
+    return seen[0]!.body
+  }
+
+  it('go to each provider in its own format, before the text', async () => {
+    expect((await sent((url) => new AnthropicProvider('A', url, 'k'))).messages).toEqual([{
+      role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } }, { type: 'text', text: 'what is it?' }]
+    }])
+    expect((await sent((url) => new OpenAIProvider('O', `${url}/v1`, 'k'))).input).toEqual([{
+      role: 'user', content: [{ type: 'input_image', image_url: 'data:image/png;base64,QUJD', detail: 'auto' }, { type: 'input_text', text: 'what is it?' }]
+    }])
+    expect((await sent((url) => new OpenAICompatibleProvider('google', 'G', `${url}/v1`, 'k'))).messages[1]).toEqual({
+      role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } }, { type: 'text', text: 'what is it?' }]
+    })
+    expect((await sent((url) => new OllamaProvider('L', url))).messages[1]).toEqual({ role: 'user', content: 'what is it?', images: ['QUJD'] })
+  })
+  it('are known to work or not, where the provider says', async () => {
+    const { url } = await serve((_, r) => json(r, 200, {
+      data: [{ id: 'sees', architecture: { input_modalities: ['text', 'image'] } }, { id: 'blind', architecture: { input_modalities: ['text'] } }, { id: 'unsaid' }],
+      models: [{ name: 'sees', capabilities: ['completion', 'vision'] }, { name: 'blind', capabilities: ['completion'] }, { name: 'unsaid' }]
+    }))
+    for (const provider of [new OpenAICompatibleProvider('openrouter', 'R', `${url}/v1`, 'k'), new OllamaProvider('L', url)]) {
+      expect((await provider.listModels()).map((m) => m.images)).toEqual([true, false, undefined])
+    }
+  })
+})

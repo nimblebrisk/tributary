@@ -12,7 +12,7 @@ const contentSecurityPolicy = {
       injectTo: 'head-prepend' as const,
       attrs: {
         'http-equiv': 'Content-Security-Policy',
-        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:"
+        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:"
       }
     }
   ]

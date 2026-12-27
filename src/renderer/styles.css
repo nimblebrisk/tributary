@@ -201,9 +201,22 @@ button, input, textarea, select, a, .team { -webkit-app-region: no-drag; }
 .conversations li:hover, .conversations li:focus-within { background: var(--hover); }
 .conversations .hint { padding: 6px 10px; color: var(--text-soft); font-size: 13.5px; }
 .conversations .hint:hover { background: none; }
-.conversation-link { flex: 1; min-width: 0; padding: 8px 4px 8px 11px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.remove { opacity: 0; }
-li:hover > .remove, .remove:focus-visible { opacity: 0.75; }
+.conversation-link { flex: 1; min-width: 0; padding: 8px 4px 8px 11px; text-align: left; font-size: 14px; }
+.conversation-link > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-link small { color: var(--text-soft); font-size: 12px; }
+.search { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 6px 0 11px; border-radius: 12px; background: var(--field); color: var(--text-soft); }
+.search svg { flex: none; }
+.search input { flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 13.5px; }
+.search input::placeholder { color: var(--text-soft); opacity: 1; }
+.search:focus-within { box-shadow: inset 0 0 0 1.5px var(--action); }
+.search button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
+.rename { flex: 1; min-width: 0; margin: 2px; padding: 5px 9px; border: 0; border-radius: 10px; outline: 2px solid var(--action); outline-offset: -2px; background: var(--paper); font-size: 14px; }
+.progress { width: 8px; height: 8px; margin: 0 8px; border-radius: 50%; background: var(--action); flex: none; animation: open 0.5s var(--bounce); }
+.progress[data-status='working'] { animation: drip 0.9s ease-in-out infinite alternate; }
+.remove { display: none; width: 27px; opacity: 0.75; }
+.remove:hover { opacity: 1; }
+li:is(:hover, :focus-within) > .remove { display: grid; }
+li:is(:hover, :focus-within) > .progress { display: none; }
 .team-button { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 10px 12px; border-radius: 16px; background: var(--field); font-weight: 550; }
 .team-button:hover { background: var(--paper); }
 .dots { display: flex; margin-left: auto; }
@@ -219,18 +232,42 @@ li:hover > .remove, .remove:focus-visible { opacity: 0.75; }
 .turn + .turn { margin-top: 44px; }
 .column { animation: rise 0.5s var(--settle); }
 .column:has(> .turn[data-live]:only-child) { animation: none; }
-.prompt { transform-origin: 100% 100%; align-self: flex-end; max-width: 84%; padding: 10px 17px; border-radius: 21px 21px 6px 21px; background: var(--action); color: var(--on-action); white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; transform-origin: 100% 100%; }
+.prompt { max-width: 84%; padding: 10px 17px; border-radius: 21px 21px 6px 21px; background: var(--action); color: var(--on-action); white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer { padding: 20px 24px; border-radius: 22px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
 .turn[data-live] > .answer { transform-origin: 50% 0; animation: open 0.6s var(--spring); }
-.turn[data-live] > :is(.changes, .tokens) { animation: rise 0.6s var(--spring); }
+.turn[data-live] > :is(.changes, .turn-end) { animation: rise 0.6s var(--spring); }
 @keyframes open { from { translate: 0 18px; scale: 0.96; opacity: 0; } }
 .byline { display: flex; align-items: center; gap: 7px; margin: 12px 0 -4px -8px; padding: 4px 8px; border-radius: 9px; color: var(--text-soft); font-size: 13px; }
 .byline:hover { background: var(--hover); }
 .byline i, .who i, .roster i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.quiet { width: 28px; height: 28px; color: var(--text-soft); }
+.quiet:hover { color: var(--text); }
+.prompt-row > .quiet { opacity: 0; }
+.prompt-row:hover > .quiet, .quiet:focus-visible { opacity: 1; }
+.turn-end { display: flex; align-items: center; gap: 2px; min-height: 28px; margin: -6px 0 0 -7px; }
+.turn-end > .tokens { margin-left: 7px; }
+.prompt-edit { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px 18px; border-radius: 21px; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--action); transform-origin: 100% 50%; animation: open 0.45s var(--spring); }
+.prompt-edit textarea { width: 100%; max-height: 40vh; padding: 0; border: 0; outline: 0; background: none; resize: none; field-sizing: content; line-height: 1.5; }
+.prompt-edit > div { display: flex; justify-content: flex-end; gap: 8px; }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; padding: 5px 0 3px; }
+.attachments.sent { align-items: flex-end; justify-content: flex-end; padding: 0; }
+.attachment { position: relative; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 7px 11px; border-radius: 13px; background: var(--field); font-size: 13px; font-weight: 550; box-shadow: inset 0 0 0 1px var(--line); }
+.composer .attachment, .turn[data-live] .attachment { animation: open 0.55s var(--bounce); }
+.attachment svg { flex: none; }
+.attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment.picture { padding: 0; }
+.attachment.picture > span { padding: 7px 11px; }
+.attachment img { display: block; width: 58px; height: 58px; border-radius: inherit; object-fit: cover; }
+.sent .attachment.picture { max-width: 280px; min-height: 58px; }
+.sent .attachment img { width: auto; max-width: 100%; height: auto; max-height: 220px; }
+.attachment button { display: grid; place-items: center; flex: none; width: 19px; height: 19px; margin-right: -5px; padding: 0; border-radius: 50%; }
+.attachment button:hover { background: var(--hover); }
+.attachment.picture button { position: absolute; top: -6px; right: -6px; margin: 0; background: var(--glass-solid); box-shadow: 0 0 0 1px var(--line), 0 2px 6px rgb(0 0 0 / 0.2); }
 .tokens { color: var(--text-soft); font-size: 12.5px; }
 
 .composer { position: absolute; right: 28px; bottom: 20px; left: 28px; z-index: 5; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; max-width: 760px; margin: 0 auto; padding: 9px 9px 9px 22px; border-radius: 28px; }
-.composer { transition: translate 0.7s var(--settle), opacity 0.4s; @starting-style { translate: 0 60px; opacity: 0; } }
+.composer { transition: translate 0.7s var(--settle), opacity 0.4s, scale 0.5s var(--spring), box-shadow 0.25s; @starting-style { translate: 0 60px; opacity: 0; } }
 /* A glow in the team's colours, while it's working. */
 .aura { position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity 0.8s; }
 .composer[data-busy] .aura { opacity: 1; }
@@ -239,11 +276,12 @@ li:hover > .remove, .remove:focus-visible { opacity: 0.75; }
 .composer[data-busy] .aura::before, .composer[data-busy] .aura::after { animation-play-state: running; }
 .composer textarea { transition: height 0.25s var(--settle); flex: 1; min-width: 0; max-height: 220px; padding: 8px 0; border: 0; outline: 0; background: none; resize: none; font-size: 15.5px; line-height: 1.45; }
 .composer textarea::placeholder { color: var(--text-soft); opacity: 1; }
-.attach { margin: 3px -4px 3px -12px; }
-.composer > .presence > .reveal { width: 100%; }
+.attach { display: flex; margin: 3px -4px 3px -14px; }
+.composer[data-dropping] { box-shadow: var(--lift), 0 0 0 2.5px var(--action); scale: 1.015; }
+.composer > .presence > .reveal { width: calc(100% + 9px); margin-left: -9px; }
 .composer > .presence:not([data-leaving]) > .reveal .chip { animation: open 0.6s var(--bounce); }
 .attached { display: flex; align-items: center; gap: 10px; width: 100%; padding-top: 3px; color: var(--text-soft); font-size: 12.5px; }
-.chip { display: flex; align-items: center; gap: 6px; flex: none; max-width: 46%; margin-left: -9px; padding: 4px 5px 4px 11px; overflow: hidden; border-radius: 99px; background: var(--field); color: var(--text); font-size: 13px; font-weight: 570; white-space: nowrap; }
+.chip { display: flex; align-items: center; gap: 6px; flex: none; max-width: 46%; padding: 4px 5px 4px 11px; overflow: hidden; border-radius: 99px; background: var(--field); color: var(--text); font-size: 13px; font-weight: 570; white-space: nowrap; }
 .chip svg { flex: none; }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip button { display: grid; flex: none; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; }

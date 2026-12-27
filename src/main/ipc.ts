@@ -6,7 +6,9 @@ import { PROVIDERS } from '@shared/providers'
 import { ProviderKindSchema, StrengthsSchema, type Connection } from '@shared/types'
 import { KNOWN_AGENTS } from './agents/known'
 import { findProgram, splitCommand } from './agents/launch'
+import { WaitingFiles } from './files/attachments'
 import { checkFolder } from './files/folder'
+import { notifyFinished } from './notify'
 import type { Generate } from './orchestrator/run'
 import { createProvider } from './providers'
 import type { Provider } from './providers/types'
@@ -16,7 +18,8 @@ import type { Store } from './store'
 import { checkServerURL, withModels, withoutConnection } from './team'
 
 const id = z.string().min(1).max(300)
-const modelOption = z.object({ id, name: z.string().min(1).max(120), maxOutput: z.number().int().positive().nullable() })
+const modelOption = z.object({ id, name: z.string().min(1).max(120), maxOutput: z.number().int().positive().nullable(), images: z.boolean().optional() })
+const prompt = z.string().trim().min(1)
 
 /** Arguments arrive from the window, so every request is checked before it runs. */
 const ARGUMENTS = {
@@ -35,8 +38,13 @@ const ARGUMENTS = {
   listConversations: z.tuple([]),
   getConversation: z.tuple([id]),
   deleteConversation: z.tuple([id]),
+  renameConversation: z.tuple([id, z.string().trim().min(1).max(120)]),
+  searchConversations: z.tuple([z.string().trim().min(1).max(200)]),
   chooseFolder: z.tuple([]),
-  send: z.tuple([id.nullable(), z.string().trim().min(1), z.string().max(4096).nullable()]),
+  addFile: z.tuple([z.string().max(300), z.instanceof(Uint8Array)]),
+  getImage: z.tuple([id, id]),
+  send: z.tuple([id.nullable(), prompt, z.string().max(4096).nullable(), z.array(id)]),
+  redo: z.tuple([id, id, prompt.nullable()]),
   stop: z.tuple([id]),
   applyChanges: z.tuple([id, id]),
   undoChanges: z.tuple([id, id]),
@@ -59,7 +67,10 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
 
   const runs = new Runs(store, generate, (message) => {
     if (!contents.isDestroyed()) contents.send(RUN_CHANNEL, message)
-  }, workspaces)
+  }, workspaces, (conversation) => notifyFinished(BrowserWindow.fromWebContents(contents), conversation))
+
+  const waiting = new WaitingFiles()
+  const check = (folder: string): Promise<string> => checkFolder(folder, app.getPath('userData'))
 
   /** Folders the user picked in the system's own dialog. The window can't add to this by itself. */
   const pickedFolders = new Set<string>()
@@ -135,12 +146,16 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
       return found.flat()
     },
 
-    listConversations: () => store.listConversations(),
+    listConversations: () => runs.listConversations(),
+    searchConversations: (query) => runs.searchConversations(query),
+    async renameConversation(conversationId, title) {
+      await runs.rename(conversationId, title)
+      return runs.listConversations()
+    },
     getConversation: (conversationId) => runs.getConversation(conversationId),
     async deleteConversation(conversationId) {
-      await runs.stop(conversationId)
-      await store.deleteConversation(conversationId)
-      return store.listConversations()
+      await runs.delete(conversationId)
+      return runs.listConversations()
     },
     async chooseFolder() {
       const window = BrowserWindow.fromWebContents(contents)
@@ -150,16 +165,27 @@ export function registerRequests(store: Store, secrets: Secrets, contents: WebCo
       })
       const [picked] = filePaths
       if (canceled || !picked) return null
-      const folder = await checkFolder(picked, app.getPath('userData'))
+      const folder = await check(picked)
       pickedFolders.add(folder)
       return folder
     },
-    async send(conversationId, prompt, folder) {
-      if (folder === null) return runs.start(conversationId, prompt, store.settings)
-      const saved = conversationId ? (await runs.getConversation(conversationId)).folder : null
-      if (folder !== saved && !pickedFolders.has(folder)) throw new Error('Choose the folder again to attach it.')
-      return runs.start(conversationId, prompt, store.settings, await checkFolder(folder, app.getPath('userData')))
+    addFile: async (name, data) => waiting.add(name, data),
+    async getImage(conversationId, attachmentId) {
+      const data = await store.readAttachment(conversationId, attachmentId)
+      if (!data) throw new Error('That image is no longer available.')
+      return data
     },
+    async send(conversationId, prompt, folder, attachmentIds) {
+      if (folder !== null) {
+        const saved = conversationId ? (await runs.getConversation(conversationId)).folder : null
+        if (folder !== saved && !pickedFolders.has(folder)) throw new Error('Choose the folder again to attach it.')
+      }
+      const message = { prompt, folder: folder && (await check(folder)), files: waiting.get(attachmentIds) }
+      const started = await runs.start(conversationId, message, store.settings)
+      waiting.forget(attachmentIds)
+      return started
+    },
+    redo: (conversationId, turnId, prompt) => runs.redo(conversationId, turnId, prompt, store.settings, check),
     stop: (conversationId) => runs.stop(conversationId),
     applyChanges: (conversationId, turnId) => runs.settleChanges(conversationId, turnId, 'applied'),
     undoChanges: (conversationId, turnId) => runs.settleChanges(conversationId, turnId, 'undone'),

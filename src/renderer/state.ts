@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS, isActive,
   type Conversation, type ConversationSummary, type ModelOption, type Settings, type Strengths
 } from '@shared/types'
+import { prepareFile, type PendingFile } from './files'
 
 declare global {
   interface Window {
@@ -30,6 +31,10 @@ interface State {
   current: Conversation | null
   /** The folder the next message will use. */
   folder: string | null
+  /** The files that will go with it. */
+  files: PendingFile[]
+  /** Conversations being answered, and ones that finished while you were looking at another. */
+  progress: Record<string, 'working' | 'ready'>
   teamOpen: boolean
   sidebarOpen: boolean
   /** The task whose full details are showing. */
@@ -49,7 +54,12 @@ interface State {
   newConversation(): void
   open(id: string): Promise<void>
   remove(id: string): Promise<void>
+  rename(id: string, title: string): Promise<void>
   send(prompt: string): Promise<boolean>
+  /** Answers an earlier message again, dropping what came after it. A null prompt keeps its wording. */
+  redo(turnId: string, prompt: string | null): Promise<boolean>
+  addFiles(files: File[]): Promise<void>
+  removeFile(id: string): void
   stop(): Promise<void>
   chooseFolder(): Promise<void>
   removeFolder(): void
@@ -65,6 +75,13 @@ interface State {
 
 let onAnswer: ((agreed: boolean) => void) | undefined
 
+const MAX_FILES = 10
+
+/** Lets go of the pictures, once their closing animation is over. */
+function clearFiles(files: PendingFile[]): void {
+  setTimeout(() => files.forEach(({ preview }) => preview && URL.revokeObjectURL(preview)), 1000)
+}
+
 export const useApp = create<State>((set, get) => ({
   ready: false,
   settings: DEFAULT_SETTINGS,
@@ -73,6 +90,8 @@ export const useApp = create<State>((set, get) => ({
   conversations: [],
   current: null,
   folder: null,
+  files: [],
+  progress: {},
   teamOpen: false,
   sidebarOpen: false,
   openTask: null,
@@ -108,29 +127,81 @@ export const useApp = create<State>((set, get) => ({
     onAnswer?.(agreed)
     onAnswer = undefined
   },
-  newConversation: () => set({ current: null, folder: null, openTask: null, sidebarOpen: false }),
+  newConversation: () => {
+    clearFiles(get().files)
+    set({ current: null, folder: null, files: [], openTask: null, sidebarOpen: false })
+  },
 
   open: (id) =>
     get().attempt(async () => {
       const current = await unwrap(window.app.getConversation(id))
-      set({ current, folder: current.folder, openTask: null, sidebarOpen: false })
+      const { [id]: status, ...others } = get().progress
+      if (get().current?.id !== id) {
+        clearFiles(get().files)
+        set({ files: [] })
+      }
+      set({ current, folder: current.folder, openTask: null, sidebarOpen: false, ...(status === 'ready' && { progress: others }) })
     }),
 
   remove: (id) =>
     get().attempt(async () => {
       const conversations = await unwrap(window.app.deleteConversation(id))
-      set({ conversations, ...(get().current?.id === id && { current: null, folder: null, openTask: null }) })
+      if (get().current?.id === id) get().newConversation()
+      set({ conversations })
     }),
+  rename: (id, title) => get().attempt(async () => set({ conversations: await unwrap(window.app.renameConversation(id, title)) })),
 
   async send(prompt) {
     let sent = false
+    const { files } = get()
     await get().attempt(async () => {
-      const current = await unwrap(window.app.send(get().current?.id ?? null, prompt, get().folder))
-      set({ current, folder: current.folder, openTask: null })
+      const current = await unwrap(window.app.send(get().current?.id ?? null, prompt, get().folder, files.map((file) => file.id)))
+      clearFiles(files)
+      set({ current, folder: current.folder, files: get().files.filter((file) => !files.includes(file)), openTask: null })
       sent = true
       set({ conversations: await unwrap(window.app.listConversations()) })
     })
     return sent
+  },
+
+  async redo(turnId, prompt) {
+    const { current, ask, attempt } = get()
+    const at = current?.turns.findIndex((turn) => turn.id === turnId) ?? -1
+    if (!current || at === -1) return false
+    const dropped = current.turns.slice(at)
+    const saved = dropped.some((turn) => turn.changesStatus === 'applied' && turn.changes.length > 0)
+    if (dropped.length > 1 || saved) {
+      const agreed = await ask({
+        title: prompt === null ? 'Try this answer again?' : 'Send the edited message?',
+        detail: [
+          dropped.length > 1 ? 'Everything after this message will be removed.' : 'This answer will be replaced.',
+          ...(saved ? ['Changes already saved to your folder will stay, but you won’t be able to undo them here.'] : [])
+        ].join(' '),
+        action: prompt === null ? 'Try Again' : 'Send'
+      })
+      if (!agreed) return false
+    }
+    let sent = false
+    await attempt(async () => {
+      const updated = await unwrap(window.app.redo(current.id, turnId, prompt))
+      sent = true
+      if (get().current?.id === updated.id) set({ current: updated, folder: updated.folder, openTask: null })
+      set({ conversations: await unwrap(window.app.listConversations()) })
+    })
+    return sent
+  },
+
+  addFiles: (added) =>
+    get().attempt(async () => {
+      if (get().files.length + added.length > MAX_FILES) throw new Error(`You can attach up to ${MAX_FILES} files to a message.`)
+      const results = await Promise.allSettled(added.map(prepareFile))
+      set({ files: [...get().files, ...results.filter((r) => r.status === 'fulfilled').map((r) => r.value)] })
+      const failed = results.find((r) => r.status === 'rejected')
+      if (failed) throw failed.reason
+    }),
+  removeFile: (id) => {
+    clearFiles(get().files.filter((file) => file.id === id))
+    set({ files: get().files.filter((file) => file.id !== id) })
   },
 
   stop: () =>
@@ -173,9 +244,17 @@ export const useApp = create<State>((set, get) => ({
 }))
 
 export function listenForProgress(): () => void {
-  return window.app.onRun(({ conversationId, turnId, events }) => {
-    const { current, open } = useApp.getState()
-    if (current?.id !== conversationId) return
+  const stopShowing = window.app.onShow((id) => void useApp.getState().open(id))
+  const stopRunning = window.app.onRun(({ conversationId, turnId, events }) => {
+    const { current, progress, attempt } = useApp.getState()
+    const finished = events.some((event) => event.type === 'finished')
+    const isShown = current?.id === conversationId
+    if (finished || progress[conversationId] !== 'working') {
+      const { [conversationId]: _, ...others } = progress
+      const status = finished ? (isShown ? null : 'ready' as const) : ('working' as const)
+      useApp.setState({ progress: status ? { ...others, [conversationId]: status } : others })
+    }
+    if (!isShown) return
     useApp.setState({
       current: {
         ...current,
@@ -183,12 +262,17 @@ export function listenForProgress(): () => void {
       }
     })
     // Swap in the saved copy at the end, in case any update was missed along the way.
-    if (events.some((event) => event.type === 'finished')) {
-      // Keep whatever the user has open or picked in the meantime.
-      const { openTask, folder } = useApp.getState()
-      void open(conversationId).then(() => useApp.setState({ openTask, folder }))
+    if (finished) {
+      void attempt(async () => {
+        const saved = await unwrap(window.app.getConversation(conversationId))
+        if (useApp.getState().current?.turns.at(-1)?.id === turnId) useApp.setState({ current: saved })
+      })
     }
   })
+  return () => {
+    stopShowing()
+    stopRunning()
+  }
 }
 
 export const useBusy = (): boolean => useApp((s) => s.current?.turns.some(isActive) ?? false)

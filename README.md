@@ -56,6 +56,18 @@ their ratings until you choose **Use suggested ratings**. Both sources are share
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The ratings in `src/shared/model-ratings.json` are converted
 from their scores, and neither Arena nor Epoch AI endorses them.
 
+## Conversations
+
+- **Edit** a message or **try again** to get a new answer. Everything after that message is removed, and Tributary asks
+  first if that loses anything. Changes already saved to a folder stay there.
+- **Attach** up to 10 images or text files to a message by choosing, dropping or pasting them. Images are shrunk to 2000
+  pixels and saved again without hidden details such as where a photo was taken. Text files can be up to 400 KB. PDFs
+  and other documents aren't supported yet.
+- When there are images, tasks go only to models that can see them, as far as their provider says. A model that can't is
+  told an image's name instead.
+- **Rename** a conversation by double-clicking it, and search titles, messages and answers with Ctrl+F or Cmd+F.
+- You get a notification when an answer is ready and Tributary isn't the window you're using.
+
 ## Working with files
 
 Attach a folder from the message box, and the AIs can list, search, read, edit and create text files in it. They edit a
@@ -96,11 +108,13 @@ src/shared/              Types, provider list and the messages between the two h
 src/main/                Runs in Node: keys, storage, network
   orchestrator/          plan.ts, route.ts, run.ts, check.ts, prompts.ts
   providers/             One adapter per API style
-  files/                 folder.ts touches the disk, draft.ts holds unsaved edits, tools.ts is what AIs can call,
+  notify.ts              Notifications when an answer is ready
+  files/                 attachments.ts checks files sent with a message, folder.ts touches the disk, draft.ts holds unsaved edits, tools.ts is what AIs can call,
                          workspace.ts makes the copies that coding agents work on
   agents/                Finding and starting coding agents, and the rules they're held to
 src/preload/             The only bridge between the window and src/main
 src/renderer/            The interface (React)
+  files.ts               Prepares attached files, and shrinks images
   lens.ts                The glass: bends whatever is behind an element
   motion.tsx             Helpers for movement. Curves and most animations are in styles.css
 scripts/                 update-ratings.mjs makes model-ratings.json
@@ -113,7 +127,7 @@ its name to `ProviderKindSchema` in `src/shared/types.ts`. Otherwise also write 
 (see `providers/ollama.ts`) and return it from `providers/index.ts`.
 
 **Renaming the app.** Change `src/shared/brand.ts`, `package.json`, `electron-builder.yml`, and the title in
-`src/renderer/index.html`.
+`src/renderer/index.html`. `APP_ID` in `brand.ts` must match `appId` in `electron-builder.yml`.
 
 ## Local models
 
@@ -126,9 +140,9 @@ tools, and very small models make mistakes with them.
 - API keys are encrypted using the system's keychain. The interface never receives them. If a system has no secure
   storage, keys are kept in memory only and forgotten when the app closes.
 - Conversations are stored on your computer, unencrypted, in the app's data folder. They include the before and after
-  text of any files that were changed.
+  text of any files that were changed. Attached files are kept beside them, and deleted along with the conversation.
 - Coding agents send what they're given to their own providers. Some free models keep it or train on it, so check the
   model's terms before attaching a private folder.
-- What you type, and any files the AIs open in a folder you attach, goes to the providers
+- What you type, any files you attach to a message, and any files the AIs open in a folder you attach, goes to the providers
   you connect, and results from one may be sent to another as part of a task. Changed files are also sent to the model
   that checks them.
