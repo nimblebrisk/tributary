@@ -511,7 +511,7 @@ code, pre { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mo
 .code-block .icon-button { position: absolute; top: 6px; right: 6px; opacity: 0; }
 .code-block:hover .icon-button, .code-block .icon-button:focus-visible { opacity: 0.8; }
 
-.toast { position: fixed; top: 18px; left: 50%; z-index: 40; display: flex; align-items: center; gap: 8px; max-width: min(560px, calc(100vw - 32px)); padding: 9px 9px 9px 18px; border-radius: 20px; background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--line), var(--lift); translate: -50% 0; transition: translate 0.55s var(--spring), scale 0.55s var(--spring), opacity 0.25s; @starting-style { translate: -50% -80px; scale: 0.85; opacity: 0; } }
+.toast { position: fixed; top: 18px; left: 50%; z-index: 40; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 9px 9px 9px 18px; border-radius: 20px; background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--line), var(--lift); translate: -50% 0; transition: translate 0.55s var(--spring), scale 0.55s var(--spring), opacity 0.25s; @starting-style { translate: -50% -80px; scale: 0.85; opacity: 0; } }
 .presence[data-leaving] > .toast { translate: -50% -80px; scale: 0.9; opacity: 0; transition-timing-function: var(--settle); }
 
 .spent { display: flex; flex-direction: column; gap: 4px; }
@@ -536,6 +536,8 @@ code, pre { font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mo
 @media (max-width: 800px) {
   .sidebar { position: fixed; inset: 0 auto 0 0; background: var(--glass-solid); translate: calc(-100% - 40px) 0; visibility: hidden; transition: translate 0.5s var(--settle), visibility 0.5s; }
   .sidebar[data-open='true'] { translate: 0; visibility: visible; }
+  /* There's no room beside the window's own buttons, so go below them. */
+  .toast { top: 56px; }
   .menu-button { position: absolute; top: 7px; left: 10px; z-index: 6; display: grid; }
   .app[data-platform='darwin'] .menu-button { left: 80px; }
   .column { padding-inline: 16px; }

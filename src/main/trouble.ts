@@ -1,9 +1,14 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { APP_NAME, reportURL } from '@shared/brand'
 
-const SYSTEMS: Partial<Record<NodeJS.Platform, string>> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
-
-export const describeSystem = (): string => `${SYSTEMS[process.platform] ?? process.platform} ${process.getSystemVersion()}, ${process.arch}`
+/** Such as "macOS 26.5, arm64". */
+export function describeSystem(): string {
+  const version = process.getSystemVersion()
+  // Windows 11 still calls itself 10.0. Only its build number, from 22000 up, tells them apart.
+  const windows = Number(version.split('.')[2]) >= 22_000 ? 'Windows 11, version' : 'Windows'
+  const name = process.platform === 'win32' ? windows : ({ darwin: 'macOS', linux: 'Linux' } as Partial<Record<NodeJS.Platform, string>>)[process.platform] ?? process.platform
+  return `${name} ${version}, ${process.arch}`
+}
 
 /** For when the app can't open at all, so there's no window to say it in. */
 export async function explainFailedStart(error: unknown): Promise<void> {
