@@ -1,0 +1,92 @@
+import type { z } from 'zod'
+import type { ModelOption } from '@shared/types'
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/** Something a model can ask the app to do partway through a reply. */
+export interface Tool {
+  name: string
+  description: string
+  input: z.ZodType
+  run(input: never): Promise<string>
+}
+
+/** A private copy of the attached folder, for providers that edit files with their own tools. */
+export interface Checkout {
+  dir: string
+  /** Brings the edits into the draft. Returns notes for the user about anything left out. */
+  collect(): Promise<string[]>
+  remove(): Promise<void>
+}
+
+export interface GenerateRequest {
+  model: string
+  system: string
+  messages: ChatMessage[]
+  maxOutput: number | null
+  signal: AbortSignal
+  /** Ask for JSON in this shape. Callers must still validate the text they get back. */
+  schema?: { name: string; shape: z.ZodType }
+  /** The provider runs these as the model asks, and returns once the model has finished. */
+  tools?: Tool[]
+  /** The alternative to `tools`, for agents that bring their own. */
+  checkOut?: () => Promise<Checkout>
+  /** Reports what an agent did with its own tools. */
+  onActivity?: (text: string) => void
+  onText?: (text: string) => void
+}
+
+export interface GenerateResult {
+  text: string
+  tokens: { input: number; output: number }
+  /** The reply hit the model's length limit. */
+  truncated: boolean
+  /** Set when the provider answered with a different model than the one requested. */
+  servedBy?: string
+  /** Anything else the user should know about this result. */
+  notes?: string[]
+}
+
+export interface Provider {
+  /** Also serves as the connection check: throws a ProviderError if the key or server is bad. */
+  listModels(): Promise<ModelOption[]>
+  generate(request: GenerateRequest): Promise<GenerateResult>
+}
+
+export type ProviderErrorKind = 'auth' | 'billing' | 'rate' | 'refused' | 'missing' | 'offline' | 'other'
+
+/** A provider failure with a message written for the person using the app. */
+export class ProviderError extends Error {
+  constructor(readonly kind: ProviderErrorKind, message: string) {
+    super(message)
+    this.name = 'ProviderError'
+  }
+  /** A refusal is a decision, not an outage, so it is shown rather than shopped to another provider. */
+  get canHandOff(): boolean {
+    return this.kind !== 'refused'
+  }
+}
+
+export function errorFromStatus(label: string, status: number | undefined, detail: string): ProviderError {
+  // Gemini reports a bad key as a 400, not a 401.
+  if (status === 400 && /api key/i.test(detail)) return errorFromStatus(label, 401, detail)
+  switch (status) {
+    case undefined:
+      return new ProviderError('offline', `Couldn't reach ${label}. Check your connection and that the server is running.`)
+    case 401:
+    case 403:
+      return new ProviderError('auth', `${label} didn't accept the API key.`)
+    case 402:
+      return new ProviderError('billing', `Your ${label} account is out of credit.`)
+    case 404:
+      return new ProviderError('missing', `${label} couldn't find that model or address.`)
+    case 429:
+      return new ProviderError('rate', `${label} is limiting requests right now, or your quota is used up.`)
+    default:
+      if (status >= 500) return new ProviderError('offline', `${label} is having problems (error ${status}).`)
+      return new ProviderError('other', `${label} returned an error: ${detail}`)
+  }
+}

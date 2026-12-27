@@ -1,0 +1,23 @@
+# Settle appId before the first public release. Changing it later makes systems treat the app as a different one.
+appId: local.tributary.desktop
+productName: Tributary
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+mac:
+  category: public.app-category.productivity
+  target:
+    - { target: dmg, arch: [x64, arm64] }
+win:
+  target:
+    - { target: nsis, arch: [x64, arm64] }
+nsis:
+  oneClick: true
+linux:
+  category: Utility
+  target:
+    - { target: AppImage, arch: [x64, arm64, armv7l] }
+    - { target: tar.gz, arch: [x64, arm64, armv7l] }

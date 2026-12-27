@@ -1,0 +1,105 @@
+# Tributary
+
+Many AIs, one answer. Connect the AI providers you use, and Tributary splits each request into parts, gives every
+part to whichever model you've rated best at that kind of work, runs them side by side, and combines the results.
+
+It's a desktop app for Windows, macOS and Linux, on x64 and ARM.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Once the packages are installed, `node --run dev` does the same thing without npm.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the app and reloads it as you edit |
+| `npm test` | Runs the tests (no API keys or internet needed) |
+| `npm run test:agents` | Checks that the installed opencode and Kilo stay within bounds |
+| `npm run typecheck` | Checks types |
+| `npm run dist` | Builds installers for the system you're on, into `dist/` |
+
+## How a request flows
+
+1. **Plan.** The lead model splits the request into up to six tasks, each labelled with a kind of work: coding,
+   reasoning, math, writing, knowledge or quick jobs. Simple requests stay whole.
+2. **Assign.** Each task goes to the highest-rated model for its kind of work. Ties go to whoever has less to do.
+3. **Work.** Independent tasks run at the same time. If a model fails, the next best takes over. If a model
+   *declines* a task, that is shown and not passed to another provider.
+4. **Combine.** The lead writes the final answer from the results.
+
+## Working with files
+
+Attach a folder from the message box, and the AIs can list, search, read, edit and create text files in it. They edit a
+**draft**: nothing in the folder changes until you've seen the differences and chosen **Save to folder**. You can undo a
+save afterwards. If you've edited one of the files in the meantime, saving or undoing stops without changing anything.
+
+- They can't delete files, run commands, or open anything outside the folder, including through links.
+- Secrets are off limits: `.env` files, private keys, password files and `.git`. This goes by file name, so a password
+  typed into an ordinary file can still be read. Files listed in `.gitignore` aren't shown to them either, though an AI
+  that knows the name of one can open it.
+- Files must be plain UTF-8 text, up to 1 MB each.
+- Unsaved changes carry over when you ask a follow-up.
+
+## Coding agents
+
+Tributary can also give tasks to coding agents installed on your computer, over the
+[Agent Client Protocol](https://agentclientprotocol.com). Add them under **Team**. They use their own accounts and models.
+
+| | opencode and Kilo | Any other agent |
+|---|---|---|
+| Set up by | Being installed (opencode 2, Kilo 7) | Entering its start command |
+| Runs commands or uses the web | No | Tributary can't prevent it |
+| Opens files outside your folder | No | Tributary can't prevent it |
+
+- An agent works on a temporary copy of your folder, without secrets, ignored files or agent settings such as
+  `opencode.json` and `.claude`. Its edits come back to you for review like any others.
+- Only text edits come back. Other files it makes are left out, and files it deletes are kept. You're told about both.
+- opencode and Kilo are held to rules that Tributary writes into the copy, and get no work unless they've loaded them.
+  Other major versions are refused, since the rules may not work there. To support a new one, update
+  `src/main/agents/known.ts` and run `npm run test:agents`, which has a scripted model try to break out.
+- Folders with more than 100 MB of readable files are too big to copy.
+
+## Where things are
+
+```
+src/shared/              Types, provider list and the messages between the two halves of the app
+src/main/                Runs in Node: keys, storage, network
+  orchestrator/          plan.ts, route.ts, run.ts, prompts.ts
+  providers/             One adapter per API style
+  files/                 folder.ts touches the disk, draft.ts holds unsaved edits, tools.ts is what AIs can call,
+                         workspace.ts makes the copies that coding agents work on
+  agents/                Finding and starting coding agents, and the rules they're held to
+src/preload/             The only bridge between the window and src/main
+src/renderer/            The interface (React)
+  lens.ts                The glass: bends whatever is behind an element
+```
+
+**Adding a provider.** If it speaks the OpenAI Chat Completions format, add an entry to `src/shared/providers.ts` and
+its name to `ProviderKindSchema` in `src/shared/types.ts`. Otherwise also write an adapter that implements `Provider`
+(see `providers/ollama.ts`) and return it from `providers/index.ts`.
+
+**Renaming the app.** Change `src/shared/brand.ts`, `package.json`, `electron-builder.yml`, and the title in
+`src/renderer/index.html`.
+
+## Local models
+
+Tributary asks Ollama for a 16,384-token context, because Ollama's usual 4,096 fills up after a file or two. That takes
+more memory; to change it, edit `CONTEXT` in `src/main/providers/ollama.ts`. Working with files needs a model that supports
+tools, and very small models make mistakes with them.
+
+## Privacy
+
+- API keys are encrypted using the system's keychain. The interface never receives them. If a system has no secure
+  storage, keys are kept in memory only and forgotten when the app closes.
+- Conversations are stored on your computer, unencrypted, in the app's data folder. They include the before and after
+  text of any files that were changed.
+- Coding agents send what they're given to their own providers. Some free models keep it or train on it, so check the
+  model's terms before attaching a private folder.
+- What you type, and any files the AIs open in a folder you attach, goes to the providers
+  you connect, and results from one may be sent to another as part of a task.
