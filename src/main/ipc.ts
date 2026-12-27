@@ -58,6 +58,14 @@ const ARGUMENTS = {
   discardChanges: z.tuple([id, id])
 } satisfies { [K in RequestName]: z.ZodType<Parameters<Requests[K]>> }
 
+/** Lets an answer be stopped while the system is still asking the user about the keychain. */
+const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+  new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    work.then(resolve, reject)
+  })
+
 type Handlers = { [K in RequestName]: (...args: Parameters<Requests[K]>) => Promise<ReturnType<Requests[K]>> }
 
 export function registerRequests(store: Store, secrets: Secrets, spending: Spending, contents: WebContents, workspaces: string): Runs {
@@ -71,7 +79,7 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
 
   const generate: Generate = async (member, request) =>
     generateWithin(
-      await providerFor(member.connectionId), findConnection(member.connectionId), member, spending, () => store.settings.monthlyLimit,
+      await untilAborted(providerFor(member.connectionId), request.signal), findConnection(member.connectionId), member, spending, () => store.settings.monthlyLimit,
       { ...request, model: member.model, maxOutput: member.maxOutput }
     )
 
@@ -104,7 +112,7 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
 
   const handlers: Handlers = {
     getState: async () => ({
-      settings: store.settings, keysAreSaved: secrets.isPersistent, platform: process.platform,
+      settings: store.settings, platform: process.platform,
       version: app.getVersion(), system: describeSystem()
     }),
 
@@ -123,11 +131,11 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
         ...(kind === 'agent' && { command: command.trim() })
       }
       const models = await createProvider(connection, key, workspaces).listModels()
-      await secrets.set(connection.id, key)
+      const keyIsSaved = await secrets.set(connection.id, key)
       const connections = [...store.settings.connections.filter((c) => c.id !== connection.id), connection]
       const settings = { ...store.settings, connections }
       await store.saveSettings(kind === 'demo' ? withModels(settings, connection, models) : settings)
-      return { settings: store.settings, connectionId: connection.id }
+      return { settings: store.settings, connectionId: connection.id, keyIsSaved }
     },
 
     async disconnect(connectionId) {

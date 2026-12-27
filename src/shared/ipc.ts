@@ -14,8 +14,6 @@ export interface ConnectInput {
 
 export interface AppState {
   settings: Settings
-  /** False when the system has no secure key storage; keys then last only until the app closes. */
-  keysAreSaved: boolean
   platform: string
   version: string
   /** The system's name, version and processor, for problem reports. */
@@ -27,7 +25,8 @@ export interface Update { version: string; url: string }
 /** Every request the window can make. Channel names are the keys of this interface. */
 export interface Requests {
   getState(): AppState
-  connect(input: ConnectInput): { settings: Settings; connectionId: string }
+  /** `keyIsSaved` is false when the system has no secure key storage. The key then lasts only until the app closes. */
+  connect(input: ConnectInput): { settings: Settings; connectionId: string; keyIsSaved: boolean }
   disconnect(connectionId: string): Settings
   listModels(connectionId: string): ModelOption[]
   setModels(connectionId: string, models: ModelOption[]): Settings

@@ -1,3 +1,4 @@
+import { BlockList, isIP } from 'node:net'
 import { isAgent, MEMBER_COLORS } from '@shared/providers'
 import { suggest } from '@shared/ratings'
 import type { Connection, Member, ModelOption, Settings } from '@shared/types'
@@ -43,7 +44,21 @@ function dropMissingLead(settings: Settings): Settings {
   return settings.members.some((m) => m.id === settings.leadId) ? settings : { ...settings, leadId: null }
 }
 
-const LOCAL_HOST = /^(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^.]+$|.+\.local$)/
+/** Addresses that can only be on this computer or its own network. */
+const LOCAL_ADDRESSES = new BlockList()
+for (const [network, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]] as const) {
+  LOCAL_ADDRESSES.addSubnet(network, bits, 'ipv4')
+}
+for (const [network, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) LOCAL_ADDRESSES.addSubnet(network, bits, 'ipv6')
+
+/** `host` comes from a parsed URL, which has already turned odd spellings of an address into the usual one. */
+function isLocalHost(host: string): boolean {
+  const address = host.replace(/^\[|\]$/g, '')
+  const version = isIP(address)
+  if (version > 0) return LOCAL_ADDRESSES.check(address, version === 6 ? 'ipv6' : 'ipv4')
+  // A name without dots, or ending in one of these, never leads to the internet.
+  return !host.includes('.') || /\.(local|localhost)$/.test(host)
+}
 
 /** Checks a typed server address. Throws with a message for the user if it can't be used. */
 export function checkServerURL(input: string, hasKey: boolean): string {
@@ -54,7 +69,7 @@ export function checkServerURL(input: string, hasKey: boolean): string {
     throw new Error('Enter a full server address, like http://localhost:1234/v1.')
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('The server address must start with http:// or https://.')
-  if (url.protocol === 'http:' && hasKey && !LOCAL_HOST.test(url.hostname)) {
+  if (url.protocol === 'http:' && hasKey && !isLocalHost(url.hostname)) {
     throw new Error('Use an https:// address for this server. Over http:// your API key could be read in transit.')
   }
   return url.toString()

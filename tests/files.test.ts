@@ -53,11 +53,11 @@ describe('staying inside the folder', () => {
     expect(await folder.locate('.')).toBe('')
   })
   it('keeps secrets and git internals private, even through a link', async () => {
-    for (const path of ['.env', '.env.local', 'sub/.ENV', 'key.pem', 'id_rsa', 'id_ed25519.pub', '.npmrc', 'credentials.json', 'secrets.yaml', '.git/hooks/pre-commit', '.ssh/config', '.env.', '.env ', '.env::$DATA', '.git./config', 'key.pem:x']) {
+    for (const path of ['.env', '.env.local', 'sub/.ENV', 'key.pem', 'id_rsa', 'id_ed25519.pub', '.npmrc', 'credentials.json', 'secrets.yaml', '.git/hooks/pre-commit', '.ssh/config', '.env.', '.env ', '.env::$DATA', '.git./config', 'key.pem:x', '.envrc', 'prod.env', 'service-account.json', 'service_account_prod.json', 'client_secret_1.json', '.docker/config.json', 'infra/terraform.tfstate']) {
       expect(isPrivate(path), path).toBe(true)
       await expect(folder.locate(path), path).rejects.toThrow(/private/)
     }
-    for (const path of ['.env.example', 'environment.ts', 'keyboard.ts', 'src/secrets-page.tsx', '.gitignore']) expect(isPrivate(path), path).toBe(false)
+    for (const path of ['example.env', '.docker/Dockerfile', 'config.json', 'src/service-account.ts', '.env.example', 'environment.ts', 'keyboard.ts', 'src/secrets-page.tsx', '.gitignore']) expect(isPrivate(path), path).toBe(false)
     await put('project/.env', 'TOKEN=1')
     if (await linkFile(join(root, '.env'), join(root, 'innocent.txt'))) await expect(folder.locate('innocent.txt')).rejects.toThrow(/private/)
     await put('project/.ssh/config', 'x')

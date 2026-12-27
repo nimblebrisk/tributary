@@ -25,6 +25,7 @@ export interface Question { title: string; detail: string; action: string }
 interface State {
   ready: boolean
   settings: Settings
+  /** False if the last key entered couldn't be stored securely. */
   keysAreSaved: boolean
   platform: string
   version: string
@@ -249,8 +250,8 @@ export const useApp = create<State>((set, get) => ({
 
   // These throw, so the form that called them can show the message next to the field.
   async connect(input) {
-    const { settings, connectionId } = await unwrap(window.app.connect(input))
-    set({ settings })
+    const { settings, connectionId, keyIsSaved } = await unwrap(window.app.connect(input))
+    set({ settings, keysAreSaved: keyIsSaved })
     return connectionId
   },
   disconnect: (id) => get().attempt(async () => set({ settings: await unwrap(window.app.disconnect(id)) })),

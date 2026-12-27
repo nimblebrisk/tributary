@@ -27,6 +27,8 @@ export function Composer() {
     box.style.transition = 'none'
     box.style.height = '0'
     const after = `${Math.min(box.scrollHeight, 220)}px`
+    // The measured height is rounded, which can leave a scrollbar for a fraction of a pixel.
+    box.style.overflowY = box.scrollHeight > 220 ? 'auto' : 'hidden'
     box.style.height = before || after
     void box.offsetHeight
     box.style.transition = ''

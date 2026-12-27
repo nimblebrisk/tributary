@@ -32,7 +32,14 @@ describe('team', () => {
   })
   it('refuses to send a key unencrypted across the internet', () => {
     expect(() => checkServerURL('http://example.com/v1', true)).toThrow(/https/)
-    for (const local of ['http://localhost:1234/v1', 'http://192.168.1.5/v1', 'http://[::1]:8080/v1', 'http://nas.local/v1']) {
+    // Public names and addresses that look local at first.
+    for (const host of [
+      '10.example.com', '127.example.com', '192.168.example.com', '172.16.example.com', 'localhost.example.com', 'local.example.com', '127.0.0.1.example.com',
+      '172.32.0.1', '11.0.0.1', '8.8.8.8', '134744072', '[2001:4860:4860::8888]', '[::ffff:8.8.8.8]'
+    ]) expect(() => checkServerURL(`http://${host}/v1`, true), host).toThrow(/https/)
+    for (const local of [
+      'http://localhost:1234/v1', 'http://192.168.1.5/v1', 'http://10.0.0.2/v1', 'http://172.31.9.9/v1', 'http://[::1]:8080/v1', 'http://[fd12::1]/v1', 'http://nas.local/v1', 'http://nas:8080/v1', 'http://ai.localhost/v1'
+    ]) {
       expect(checkServerURL(local, true)).toBe(local)
     }
     expect(checkServerURL('http://example.com/v1', false)).toBe('http://example.com/v1')

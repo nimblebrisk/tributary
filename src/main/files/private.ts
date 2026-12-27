@@ -4,10 +4,11 @@
  */
 const PRIVATE_FOLDERS = new Set(['.git', '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.password-store'])
 const PRIVATE_FILES = [
-  /^\.env(\..+)?$/, /\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk)$/, /^id_(rsa|dsa|ecdsa|ed25519)/,
-  /^\.(npmrc|pypirc|netrc|pgpass|git-credentials|htpasswd)$/, /^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env))?$/
+  /^\.env(rc|\..+)?$/, /\.env$/, /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|tfstate|tfvars)$/, /^id_(rsa|dsa|ecdsa|ed25519)/,
+  /^\.(npmrc|pypirc|netrc|pgpass|git-credentials|htpasswd)$/, /^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env))?$/,
+  /^(service[-_]?account|client[-_]secret).*\.json$/, /^\.(dockercfg|vault-token|s3cfg)$/
 ]
-const SAFE_EXAMPLES = /^\.env\.(example|sample|template)$/
+const SAFE_EXAMPLES = /^(\.env\.(example|sample|template)|(example|sample|template)\.env)$/
 
 /** `path` is relative to the attached folder, with forward slashes. */
 export function isPrivate(path: string): boolean {
@@ -15,6 +16,7 @@ export function isPrivate(path: string): boolean {
   const parts = path.toLowerCase().split('/').map((part) => part.replace(/(?<=.):.*$/, '').replace(/[. ]+$/, ''))
   const name = parts.at(-1) ?? ''
   if (parts.some((part) => PRIVATE_FOLDERS.has(part))) return true
+  if (parts.at(-2) === '.docker' && name === 'config.json') return true // Holds sign-ins for image registries.
   return !SAFE_EXAMPLES.test(name) && PRIVATE_FILES.some((pattern) => pattern.test(name))
 }
 

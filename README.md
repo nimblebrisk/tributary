@@ -24,7 +24,7 @@ Once the packages are installed, `node --run dev` does the same thing without np
 | `npm test` | Runs the tests (no API keys or internet needed) |
 | `npm run test:agents` | Checks that the installed opencode and Kilo stay within bounds |
 | `npm run typecheck` | Checks types |
-| `npm run dist` | Builds installers for the system you're on, into `dist/` |
+| `npm run dist` | Builds installers for the system you're on, into `dist/`. On a Mac, this needs Apple's Command Line Tools |
 
 ## Make a release
 
@@ -39,7 +39,8 @@ To build and check without making a release, start **Release** by hand from the 
 versions for Windows and Linux are built but not opened.
 
 Nothing is signed with a paid certificate, so Windows and macOS warn people the first time. A certificate would be set
-up in `electron-builder.yml`. Until then, macOS may also ask for permission to use saved keys after each update.
+up in `electron-builder.yml`. Until then, macOS
+may also ask for permission to use saved keys after each update, the first time one is needed.
 
 The licences of everything included are in the app's `licenses` folder, inside `resources`.
 

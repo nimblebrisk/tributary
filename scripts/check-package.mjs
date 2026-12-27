@@ -3,6 +3,7 @@
 // Usage: node scripts/check-package.mjs <program> <picture.png> [arguments for the program]
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -53,8 +54,8 @@ try {
     return Boolean(button)
   })()`), 20)
 
-  const { platform, keysAreSaved, version } = await until('the app to be ready', () => run('window.app?.getState().then((r) => r.value)'))
-  console.log(`Opened version ${version} on ${platform}. Keys ${keysAreSaved ? 'are kept safely' : 'last until the app closes'}.`)
+  const { platform, version } = await until('the app to be ready', () => run('window.app?.getState().then((r) => r.value)'))
+  console.log(`Opened version ${version} on ${platform}.`)
   // Test machines often ask for plain, still windows. Say so, then show the app as most people see it.
   const asked = await run(`['prefers-reduced-transparency', 'prefers-reduced-motion'].filter((name) => matchMedia('(' + name + ': reduce)').matches).join(', ')`)
   console.log(`This system asks for: ${asked || 'nothing special'}.`)
@@ -65,6 +66,19 @@ try {
   await until('the send button', () => run(`(() => { const send = document.querySelector('.composer button[type=submit]:not(:disabled), .composer button[aria-label^=Send]:not(:disabled)'); send?.click(); return Boolean(send) })()`))
   await until('an answer', () => run(`Boolean(document.querySelector('.turn-end'))`))
   console.log('The demo team answered.')
+  // Saves a made-up key. Only on test machines, because on someone's own Mac the system may stop to ask them.
+  if (process.env.CI) {
+    const server = createServer((_, response) => response.setHeader('content-type', 'application/json').end('{"object":"list","data":[{"id":"m","object":"model"}]}'))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const input = { kind: 'custom', label: 'Test', baseURL: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'made-up' }
+    const reply = await run(`Promise.race([window.app.connect(${JSON.stringify(input)}), new Promise((r) => setTimeout(r, 15000, { ok: false, error: 'Saving a key took too long.' }))])`)
+    server.close()
+    if (!reply.ok) throw new Error(reply.error)
+    const saved = existsSync(join(profile, 'keys.json')) ? readFileSync(join(profile, 'keys.json'), 'utf8') : ''
+    if (reply.value.keyIsSaved && !saved) throw new Error('The key wasn’t saved.')
+    if (saved.includes('made-up') || saved.includes(Buffer.from('made-up').toString('base64'))) throw new Error('The key was saved without encryption.')
+    console.log(`Keys ${reply.value.keyIsSaved ? 'are encrypted and saved' : 'last until the app closes'}.`)
+  }
   await wait(1000)
   const { data } = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(picture, Buffer.from(data, 'base64'))
