@@ -1,9 +1,10 @@
 import { Check, ExternalLink, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ADDABLE, AGENTS, isAgent, PROVIDERS } from '@shared/providers'
 import { RESULTS_DATE, suggest, type Basis } from '@shared/ratings'
 import { SKILL_INFO, SKILLS, type Connection, type Member, type ModelOption, type ProviderKind } from '@shared/types'
 import { useLens } from '../lens'
+import { animate, Reveal, useGlide, useMarker } from '../motion'
 import { unwrap, useApp } from '../state'
 
 export function TeamPanel() {
@@ -16,6 +17,29 @@ export function TeamPanel() {
   )
   const [installed, setInstalled] = useState<ProviderKind[]>([])
   const lens = useLens<HTMLDivElement>({ radius: 32, rim: 32, bend: 52, blur: 5 })
+  const tabs = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  const oldHeight = useRef(0)
+  useMarker(tabs, '[aria-selected=true]', tab)
+  useGlide(page, settings.connections)
+
+  // Open out of whatever was clicked.
+  useLayoutEffect(() => {
+    const panel = lens.current
+    const from = document.activeElement
+    if (!panel || !from || from === document.body) return
+    const { x, y, width, height } = from.getBoundingClientRect()
+    panel.style.transformOrigin = `${x + width / 2 - panel.offsetLeft}px ${y + height / 2 - panel.offsetTop}px`
+  }, [lens])
+
+  useLayoutEffect(() => {
+    if (oldHeight.current) animate(body.current!, [oldHeight.current, body.current!.offsetHeight].map((height) => ({ height: `${height}px`, overflow: 'hidden' })), 450)
+  }, [tab])
+  const showTab = (next: typeof tab): void => {
+    oldHeight.current = body.current!.offsetHeight
+    setTab(next)
+  }
 
   useEffect(() => {
     void unwrap(window.app.findAgents()).then(setInstalled, () => {})
@@ -39,16 +63,16 @@ export function TeamPanel() {
     <div className="scrim" onClick={() => showTeam(false)}>
       <div ref={lens} className="glass team" role="dialog" aria-modal="true" aria-label="Team" onClick={(event) => event.stopPropagation()}>
         <header>
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'ais'} onClick={() => setTab('ais')}>AIs</button>
-            <button role="tab" aria-selected={tab === 'strengths'} onClick={() => setTab('strengths')}>Strengths</button>
+          <div ref={tabs} className="tabs marked" role="tablist">
+            <button role="tab" aria-selected={tab === 'ais'} onClick={() => showTab('ais')}>AIs</button>
+            <button role="tab" aria-selected={tab === 'strengths'} onClick={() => showTab('strengths')}>Strengths</button>
           </div>
           <button className="icon-button" onClick={() => showTeam(false)} aria-label="Close"><X size={18} /></button>
         </header>
 
-        <div className="team-body">
+        <div ref={body} className="team-body">
           {tab === 'strengths' ? <Strengths /> : (
-            <>
+            <div ref={page} className="tab-page">
               {!keysAreSaved && (
                 <p className="status problem">
                   This system has no secure place to store keys, so they’ll be forgotten when you close the app.
@@ -64,11 +88,11 @@ export function TeamPanel() {
               ))}
               <h3>Add an AI</h3>
               <div className="tiles">{ADDABLE.map(tile)}</div>
-              {adding && !isAgent(adding) && form}
+              <Reveal>{adding && !isAgent(adding) && form}</Reveal>
               <h3>Add a coding agent</h3>
               <div className="tiles">{AGENTS.map(tile)}</div>
-              {adding && isAgent(adding) && form}
-            </>
+              <Reveal>{adding && isAgent(adding) && form}</Reveal>
+            </div>
           )}
         </div>
       </div>
@@ -141,10 +165,10 @@ function ConnectForm({ kind, installed, onConnected }: { kind: ProviderKind; ins
 }
 
 function ConnectionRow({ connection, open, onToggle }: { connection: Connection; open: boolean; onToggle: () => void }) {
-  const { settings, disconnect } = useApp()
+  const { settings, disconnect, ask } = useApp()
   const members = settings.members.filter((m) => m.connectionId === connection.id)
   return (
-    <section className="connection">
+    <section className="connection" data-id={connection.id}>
       <div className="connection-head">
         <div>
           <strong>{connection.label}</strong>
@@ -154,13 +178,16 @@ function ConnectionRow({ connection, open, onToggle }: { connection: Connection;
         <button
           className="button small"
           onClick={() => {
-            if (confirm(`Remove ${connection.label}? Its ${isAgent(connection.kind) ? '' : 'key and '}strength ratings will be deleted from this app.`)) void disconnect(connection.id)
+            void ask({
+              title: `Remove ${connection.label}?`, action: 'Remove',
+              detail: `Its ${isAgent(connection.kind) ? '' : 'key and '}strength ratings will be deleted from this app.`
+            }).then((agreed) => { if (agreed) void disconnect(connection.id) })
           }}
         >
           Remove
         </button>
       </div>
-      {open && <ModelPicker connection={connection} members={members} />}
+      <Reveal>{open && <ModelPicker connection={connection} members={members} />}</Reveal>
     </section>
   )
 }
@@ -248,7 +275,7 @@ function Strengths() {
   const { members, leadId, checkWork } = settings
   if (members.length === 0) return <p className="muted">Add an AI first, then rate what it’s good at here.</p>
   return (
-    <>
+    <div className="tab-page">
       <p className="muted">
         Each part of a request goes to whoever is rated highest for that kind of work. Starting ratings come from
         results published by Arena and Epoch AI ({resultsDate}), and from size for quick jobs. Adjust them as you learn
@@ -301,6 +328,6 @@ function Strengths() {
         </span>
         <input type="checkbox" role="switch" checked={checkWork} onChange={(e) => void setCheckWork(e.target.checked)} />
       </label>
-    </>
+    </div>
   )
 }

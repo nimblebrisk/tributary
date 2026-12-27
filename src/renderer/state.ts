@@ -19,6 +19,8 @@ export async function unwrap<T>(reply: Promise<Result<T>>): Promise<T> {
   return result.value
 }
 
+export interface Question { title: string; detail: string; action: string }
+
 interface State {
   ready: boolean
   settings: Settings
@@ -33,6 +35,7 @@ interface State {
   /** The task whose full details are showing. */
   openTask: { turnId: string; taskId: string } | null
   error: string | null
+  question: Question | null
 
   load(): Promise<void>
   attempt(action: () => Promise<void>): Promise<void>
@@ -40,6 +43,9 @@ interface State {
   showSidebar(open: boolean): void
   showTask(task: State['openTask']): void
   dismissError(): void
+  /** Shows a question, and resolves to whether the user agreed. */
+  ask(question: Question): Promise<boolean>
+  answer(agreed: boolean): void
   newConversation(): void
   open(id: string): Promise<void>
   remove(id: string): Promise<void>
@@ -57,6 +63,8 @@ interface State {
   setCheckWork(on: boolean): Promise<void>
 }
 
+let onAnswer: ((agreed: boolean) => void) | undefined
+
 export const useApp = create<State>((set, get) => ({
   ready: false,
   settings: DEFAULT_SETTINGS,
@@ -69,6 +77,7 @@ export const useApp = create<State>((set, get) => ({
   sidebarOpen: false,
   openTask: null,
   error: null,
+  question: null,
 
   load: () =>
     get().attempt(async () => {
@@ -89,6 +98,16 @@ export const useApp = create<State>((set, get) => ({
   showSidebar: (sidebarOpen) => set({ sidebarOpen }),
   showTask: (openTask) => set({ openTask }),
   dismissError: () => set({ error: null }),
+  ask: (question) => {
+    onAnswer?.(false)
+    set({ question })
+    return new Promise((resolve) => { onAnswer = resolve })
+  },
+  answer: (agreed) => {
+    set({ question: null })
+    onAnswer?.(agreed)
+    onAnswer = undefined
+  },
   newConversation: () => set({ current: null, folder: null, openTask: null, sidebarOpen: false }),
 
   open: (id) =>

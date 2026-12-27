@@ -25,11 +25,33 @@ function CodeBlock(props: ComponentProps<'pre'>) {
   )
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+interface Node { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: Node[] }
+
+/** Puts each word of the newest paragraph in its own element, so words can fade in as they arrive. */
+const fadeWords = () => (page: Node): void => {
+  const newest = page.children?.findLast((node) => node.type === 'element')
+  if (newest) split(newest)
+}
+
+function split(node: Node): void {
+  if (node.tagName === 'pre' || node.tagName === 'code') return
+  node.children = node.children?.flatMap((child): Node[] => {
+    if (child.type !== 'text') {
+      split(child)
+      return [child]
+    }
+    if (!child.value?.trim()) return [child]
+    return child.value.match(/\s*\S+|\s+$/g)!.map((value) => ({ type: 'element', tagName: 'span', properties: { className: ['word'] }, children: [{ type: 'text', value }] }))
+  })
+}
+
+/** `arriving` while the text is still being written. */
+export const Markdown = memo(function Markdown({ text, arriving = false }: { text: string; arriving?: boolean }) {
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={arriving ? [fadeWords] : []}
         components={{
           pre: CodeBlock,
           a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,

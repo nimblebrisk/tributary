@@ -87,10 +87,13 @@ export function Flow({ turn }: { turn: Turn }) {
     <div ref={board} className="flow">
       <svg className="streams" aria-hidden="true">
         {streams.map((s) => <path key={s.key} d={s.path} stroke={s.color} data-state={s.state} />)}
+        {streams.filter((s) => s.state === 'working').flatMap((s) => [0, 1, 2].map((i) => (
+          <circle key={`${s.key}-${i}`} className="drop" r={3} style={{ offsetPath: `path("${s.path}")`, fill: s.color, stroke: s.color, '--i': i } as React.CSSProperties} />
+        )))}
       </svg>
       {rows.map((row, i) => (
         <div key={i} className="flow-row">
-          {row.map((task) => (
+          {row.map((task, j) => (
             <button
               key={task.id}
               ref={(node) => {
@@ -101,14 +104,14 @@ export function Flow({ turn }: { turn: Turn }) {
               data-status={task.status}
               data-check={task.check?.status}
               data-open={openTask?.turnId === turn.id && openTask.taskId === task.id}
-              style={{ '--ink': task.color } as React.CSSProperties}
+              style={{ '--ink': task.color, '--order': i * 2 + j } as React.CSSProperties}
               onClick={() => showTask({ turnId: turn.id, taskId: task.id })}
             >
               <span className="card-title">{task.title}</span>
               <span className="card-member" title={task.memberName}><i /><span>{task.memberName}</span></span>
               <span className="card-foot">
-                <span className="card-now">{nowOf(task)}</span>
-                <span className="card-status">{statusOf(task)}</span>
+                <span key={nowOf(task)} className="card-now">{nowOf(task)}</span>
+                <span key={statusOf(task)} className="card-status">{statusOf(task)}</span>
               </span>
             </button>
           ))}

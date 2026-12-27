@@ -2,6 +2,7 @@ import { ArrowUp, Folder, FolderPlus, Square, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { staysLocal } from '@shared/providers'
 import { useLens } from '../lens'
+import { Reveal } from '../motion'
 import { useApp, useBusy } from '../state'
 
 export function Composer() {
@@ -11,12 +12,21 @@ export function Composer() {
   const lens = useLens<HTMLFormElement>({ radius: 28, rim: 26, bend: 44, blur: 2 })
   const input = useRef<HTMLTextAreaElement>(null)
   const hasTeam = settings.members.length > 0
+  const colors = [...new Set(settings.members.map((m) => m.color))]
+  const aura = [...colors, colors[0] ?? 'transparent'].join(', ')
 
   useLayoutEffect(() => {
     const box = input.current
     if (!box) return
+    // Measure with the animation off, then grow from the old height to the new one.
+    const before = box.style.height
+    box.style.transition = 'none'
     box.style.height = '0'
-    box.style.height = `${Math.min(box.scrollHeight, 220)}px`
+    const after = `${Math.min(box.scrollHeight, 220)}px`
+    box.style.height = before || after
+    void box.offsetHeight
+    box.style.transition = ''
+    box.style.height = after
   }, [text])
 
   const submit = async (): Promise<void> => {
@@ -27,8 +37,9 @@ export function Composer() {
   }
 
   return (
-    <form ref={lens} className="glass composer" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {folder && (
+    <form ref={lens} className="glass composer" data-busy={busy || undefined} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      <span className="aura" style={{ '--colors': aura } as React.CSSProperties} />
+      <Reveal>{folder && (
         <div className="attached">
           <span className="chip" title={folder}>
             <Folder size={14} />
@@ -37,7 +48,7 @@ export function Composer() {
           </span>
           <span>{staysLocal(settings) ? 'Files stay on this computer.' : 'Files the AIs open may go to any provider on your team.'} You approve any changes.</span>
         </div>
-      )}
+      )}</Reveal>
       {hasTeam && !folder && (
         <button type="button" className="icon-button attach" onClick={() => void chooseFolder()} disabled={busy} aria-label="Attach a folder" title="Attach a folder">
           <FolderPlus size={19} />
@@ -58,10 +69,14 @@ export function Composer() {
           }
         }}
       />
-      {busy ? (
-        <button type="button" className="send" onClick={() => void stop()} aria-label="Stop"><Square size={14} fill="currentColor" /></button>
-      ) : hasTeam ? (
-        <button type="submit" className="send" disabled={!text.trim()} aria-label="Send"><ArrowUp size={19} /></button>
+      {busy || hasTeam ? (
+        <button
+          type={busy ? 'button' : 'submit'} className="send" disabled={!busy && !text.trim()} aria-label={busy ? 'Stop' : 'Send'}
+          onClick={busy ? () => void stop() : undefined}
+        >
+          <ArrowUp size={19} data-shown={!busy} />
+          <Square size={14} fill="currentColor" data-shown={busy} />
+        </button>
       ) : (
         <button type="button" className="button primary" onClick={() => showTeam(true)}>Connect an AI</button>
       )}

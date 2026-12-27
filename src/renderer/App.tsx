@@ -2,16 +2,18 @@ import { PanelLeft, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { Question } from './components/Question'
 import { Sidebar } from './components/Sidebar'
 import { TaskPanel } from './components/TaskPanel'
 import { TeamPanel } from './components/TeamPanel'
 import { Water } from './components/Water'
 import { Welcome } from './components/Welcome'
+import { followLight, Presence } from './motion'
 import { listenForProgress, useApp, useBusy } from './state'
 
 export function App() {
-  const { ready, settings, current, teamOpen, sidebarOpen, openTask, error, platform } = useApp()
-  const { load, showTeam, showSidebar, showTask, dismissError } = useApp()
+  const { ready, settings, current, teamOpen, sidebarOpen, openTask, error, question, platform } = useApp()
+  const { load, showTeam, showSidebar, showTask, dismissError, answer } = useApp()
   const busy = useBusy()
 
   useEffect(() => {
@@ -19,16 +21,19 @@ export function App() {
     return listenForProgress()
   }, [load])
 
+  useEffect(followLight, [])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
-      if (openTask) showTask(null)
+      if (question) answer(false)
+      else if (openTask) showTask(null)
       else if (teamOpen) showTeam(false)
       else if (sidebarOpen) showSidebar(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [openTask, teamOpen, sidebarOpen, showTask, showTeam, showSidebar])
+  }, [question, openTask, teamOpen, sidebarOpen, answer, showTask, showTeam, showSidebar])
 
   const hasTeam = settings.members.length > 0
   return (
@@ -47,15 +52,18 @@ export function App() {
             {(hasTeam || current) && <Composer />}
           </main>
           <TaskPanel />
-          {teamOpen && <TeamPanel />}
+          <Presence>{teamOpen && <TeamPanel />}</Presence>
+          <Presence>{question && <Question question={question} />}</Presence>
         </>
       )}
-      {error && (
-        <div className="toast" role="alert">
-          <span>{error}</span>
-          <button className="icon-button" onClick={dismissError} aria-label="Dismiss"><X size={16} /></button>
-        </div>
-      )}
+      <Presence>
+        {error && (
+          <div className="toast" role="alert">
+            <span>{error}</span>
+            <button className="icon-button" onClick={dismissError} aria-label="Dismiss"><X size={16} /></button>
+          </div>
+        )}
+      </Presence>
     </div>
   )
 }

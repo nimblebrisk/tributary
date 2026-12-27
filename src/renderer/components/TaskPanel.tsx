@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import type { Task } from '@shared/types'
 import { describeCheck } from '../checks'
 import { useLens } from '../lens'
+import { Presence } from '../motion'
 import { useApp } from '../state'
 import { Markdown } from './Markdown'
 
@@ -10,7 +11,7 @@ export function TaskPanel() {
   const { openTask, current } = useApp()
   const turn = current?.turns.find((t) => t.id === openTask?.turnId)
   const task = turn?.tasks.find((t) => t.id === openTask?.taskId)
-  return task ? <Details key={task.id} task={task} /> : null
+  return <Presence>{task && <Details task={task} />}</Presence>
 }
 
 function Details({ task }: { task: Task }) {
@@ -21,10 +22,10 @@ function Details({ task }: { task: Task }) {
   return (
     <aside ref={lens} className="glass task-panel" aria-label={task.title}>
       <header>
-        <h2>{task.title}</h2>
+        <h2 key={task.id}>{task.title}</h2>
         <button className="icon-button" autoFocus onClick={() => showTask(null)} aria-label="Close"><X size={18} /></button>
       </header>
-      <div className="task-body">
+      <div key={task.id} className="task-body">
         <p className="who"><i style={{ background: task.color }} />{task.memberName}</p>
         <p className="muted">
           {task.handoffs.length > 0 && task.status === 'done' ? 'Took over after the first choice couldn’t finish.' : task.reason}

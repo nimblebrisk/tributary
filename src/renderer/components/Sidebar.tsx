@@ -1,12 +1,17 @@
 import { Plus, Trash2, Users } from 'lucide-react'
+import { useRef } from 'react'
 import { APP_NAME } from '@shared/brand'
 import { useLens } from '../lens'
+import { useGlide, useMarker } from '../motion'
 import { useApp } from '../state'
 
 export function Sidebar() {
   const { conversations, current, settings, sidebarOpen } = useApp()
-  const { newConversation, open, remove, showTeam } = useApp()
+  const { newConversation, open, remove, showTeam, ask } = useApp()
   const lens = useLens<HTMLElement>({ radius: 26, rim: 30, bend: 46, blur: 1.6 })
+  const list = useRef<HTMLUListElement>(null)
+  useGlide(list, conversations)
+  useMarker(list, '[data-current=true]', conversations, current?.id)
 
   return (
     <nav ref={lens} className="glass sidebar" data-open={sidebarOpen} aria-label="Conversations">
@@ -16,15 +21,16 @@ export function Sidebar() {
           <Plus size={18} />
         </button>
       </header>
-      <ul className="conversations">
+      <ul ref={list} className="conversations marked">
         {conversations.map((conversation) => (
-          <li key={conversation.id} data-current={conversation.id === current?.id}>
+          <li key={conversation.id} data-id={conversation.id} data-current={conversation.id === current?.id}>
             <button className="conversation-link" onClick={() => void open(conversation.id)}>{conversation.title}</button>
             <button
               className="icon-button remove"
               aria-label={`Delete “${conversation.title}”`}
               onClick={() => {
-                if (confirm(`Delete “${conversation.title}”? This can’t be undone.`)) void remove(conversation.id)
+                void ask({ title: `Delete “${conversation.title}”?`, detail: 'This can’t be undone.', action: 'Delete' })
+                  .then((agreed) => { if (agreed) void remove(conversation.id) })
               }}
             >
               <Trash2 size={14} />

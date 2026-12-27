@@ -102,8 +102,11 @@ src/main/                Runs in Node: keys, storage, network
 src/preload/             The only bridge between the window and src/main
 src/renderer/            The interface (React)
   lens.ts                The glass: bends whatever is behind an element
+  motion.tsx             Helpers for movement. Curves and most animations are in styles.css
 scripts/                 update-ratings.mjs makes model-ratings.json
 ```
+
+**Animations** stop when your system is set to reduce motion, and nothing moves while the app is idle.
 
 **Adding a provider.** If it speaks the OpenAI Chat Completions format, add an entry to `src/shared/providers.ts` and
 its name to `ProviderKindSchema` in `src/shared/types.ts`. Otherwise also write an adapter that implements `Provider`

@@ -12,15 +12,20 @@ export interface LensOptions {
   blur: number
 }
 
+/** The map is drawn at half size, which looks the same and takes a quarter of the time. */
+const DETAIL = 0.5
+
 /**
  * Draws a map telling the filter how far to shift each pixel. The middle of the pane is
  * flat (neutral grey) and the rim curves like the edge of a thick lens.
  */
-function drawRim(width: number, height: number, { radius, rim }: LensOptions): string {
+function drawRim(fullWidth: number, fullHeight: number, options: LensOptions): string {
+  const [width, height, radius, rim] = [fullWidth, fullHeight, options.radius, options.rim].map((size) => Math.ceil(size * DETAIL)) as [number, number, number, number]
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const context = canvas.getContext('2d')!
+  // Without this it's drawn on the graphics card, and reading it back freezes the window.
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
   const image = context.createImageData(width, height)
   const r = Math.min(radius, width / 2, height / 2)
 
@@ -94,7 +99,9 @@ export function useLens<T extends HTMLElement>(options: LensOptions): RefObject<
     host.append(filter)
 
     let timer: ReturnType<typeof setTimeout> | undefined
+    let drawn = ''
     const redraw = (): void => {
+      drawn = `${target.offsetWidth}x${target.offsetHeight}`
       map.setAttribute('href', drawRim(target.offsetWidth, target.offsetHeight, { radius, rim, bend, blur }))
     }
     const resize = (): void => {
@@ -103,9 +110,10 @@ export function useLens<T extends HTMLElement>(options: LensOptions): RefObject<
         node.setAttribute('width', String(target.offsetWidth))
         node.setAttribute('height', String(target.offsetHeight))
       }
-      // The old map stretches to fit while resizing, then a sharp one replaces it.
       clearTimeout(timer)
-      if (map.hasAttribute('href')) timer = setTimeout(redraw, 90)
+      if (drawn === `${target.offsetWidth}x${target.offsetHeight}`) return
+      // The old map stretches to fit while resizing, then a sharp one replaces it.
+      if (drawn) timer = setTimeout(redraw, 90)
       else redraw()
     }
     resize()
