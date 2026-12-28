@@ -12,6 +12,7 @@ export interface KnownAgent {
   testedMajor: number
   signIn: string
   rulesFile: string
+  env?: Record<string, string>
   rules(canEdit: boolean): object
 }
 
@@ -41,6 +42,8 @@ export const KNOWN_AGENTS: Record<'opencode' | 'kilo', KnownAgent> = {
   kilo: {
     program: 'kilo', args: ['acp'], installedIn: '.kilo/bin', testedMajor: 7, signIn: 'kilo auth login',
     rulesFile: 'kilo.json',
+    // Kilo copies the sessions of anyone signed in to their Kilo account. Its share setting doesn't stop that, but these do.
+    env: { KILO_DISABLE_SESSION_INGEST: '1', KILO_DISABLE_SHARE: '1', KILO_REMOTE: '0' },
     rules(canEdit) {
       const allowed = [...READING, 'list', ...(canEdit ? ['edit'] : [])]
       const permission = {

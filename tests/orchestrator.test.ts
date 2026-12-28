@@ -7,6 +7,7 @@ import type { Member, Skill, Strengths, Turn } from '@shared/types'
 import { Draft } from '../src/main/files/draft'
 import { Folder } from '../src/main/files/folder'
 import { extractJson, MAX_TASKS, parsePlan } from '../src/main/orchestrator/plan'
+import { Resting } from '../src/main/orchestrator/rest'
 import { assign, chooseLead, type PlannedTask } from '../src/main/orchestrator/route'
 import { runTurn, type Generate } from '../src/main/orchestrator/run'
 import { ProviderError } from '../src/main/providers/types'
@@ -73,7 +74,7 @@ describe('running a turn', () => {
   type Reply = string | Error
   interface Call { member: string; stage: 'plan' | 'task' | 'merge' | 'direct'; prompt: string }
 
-  async function run(reply: (call: Call) => Reply | Promise<Reply>, options: { members?: Member[]; signal?: AbortSignal; maxParallel?: number; history?: Turn[] } = {}) {
+  async function run(reply: (call: Call) => Reply | Promise<Reply>, options: { members?: Member[]; signal?: AbortSignal; maxParallel?: number; history?: Turn[]; resting?: Resting } = {}) {
     const calls: Call[] = []
     const events: RunEvent[] = []
     const members = options.members ?? [member('lead', { reasoning: 5 }), member('helper', { coding: 5 })]
@@ -93,7 +94,7 @@ describe('running a turn', () => {
     }
     const turn = await runTurn({
       turn: newTurn('t', 'the request', 'lead', 0), history: options.history ?? [], members,
-      lead: chooseLead(members, null)!, maxParallel: options.maxParallel ?? 4,
+      lead: chooseLead(members, null)!, maxParallel: options.maxParallel ?? 4, ...(options.resting && { resting: options.resting }),
       generate, emit: (event) => events.push(event), signal
     })
     return { turn, calls, events }
@@ -143,7 +144,7 @@ describe('running a turn', () => {
       const { turn, calls } = await run(({ stage, member: who }) => (stage !== 'plan' ? 'x' : who === 'lead' ? bad : planJson(step('a'), step('b'))))
       expect(calls.filter((c) => c.stage === 'plan').map((c) => c.member)).toEqual([...Array(tries).fill('lead'), 'helper'])
       expect(turn.tasks).toHaveLength(2)
-      expect(turn.notes).toEqual([expect.stringContaining('helper split this up')])
+      expect(turn.notes[0]).toContain('helper split this up')
     }
   })
 
@@ -194,6 +195,48 @@ describe('running a turn', () => {
     expect(turn.status).toBe('done')
     expect(turn.answer).toMatch(/AAA[\s\S]*BBB/)
     expect(turn.notes[0]).toContain('uncombined')
+  })
+
+  it('lets a teammate combine the results when the lead can’t', async () => {
+    const { turn, calls } = await run(({ stage, member: who }) =>
+      stage === 'plan' ? planJson(step('a'), step('b')) : stage === 'merge' && who === 'lead' ? new ProviderError('rate', 'Busy.') : stage === 'merge' ? 'combined' : 'part')
+    expect(calls.filter((c) => c.stage === 'merge').map((c) => c.member)).toEqual(['lead', 'helper'])
+    expect(turn).toMatchObject({ status: 'done', answer: 'combined', notes: ['helper put this together, because lead couldn\'t. Busy.'] })
+  })
+
+  it('goes to others first for a while after someone has a problem', async () => {
+    let now = 0
+    const resting = new Resting(() => now)
+    const answer = (broken: boolean) => ({ stage, member: who }: Call): Reply =>
+      broken && who === 'helper' ? new ProviderError('offline', 'Down.') : stage === 'plan' ? planJson(step('a')) : 'ok'
+    const whoWorked = async (broken: boolean) => (await run(answer(broken), { resting })).calls.filter((c) => c.stage === 'direct').map((c) => c.member)
+    expect(await whoWorked(true)).toEqual(['helper', 'lead'])
+    expect(await whoWorked(false)).toEqual(['lead'])
+    expect((await run(answer(false), { resting })).turn.tasks[0]!.reason).toBe('The only one on your team (skipping helper after a problem).')
+    now = 121_000
+    expect(await whoWorked(false)).toEqual(['helper'])
+  })
+
+  it('still uses someone who had a problem when there is nobody else', async () => {
+    const resting = new Resting()
+    const solo = { members: [member('solo')], resting }
+    await run(() => new ProviderError('rate', 'Busy.'), solo)
+    expect((await run(() => 'hi', solo)).turn.answer).toBe('hi')
+    expect(resting.has(solo.members[0]!)).toBe(false)
+  })
+
+  it('tells the team about earlier answers that were stopped or failed', async () => {
+    const past = (status: Turn['status'], answer: string): Turn => ({ ...newTurn('p', 'a story', 'lead', 0), status, answer })
+    const seen: string[][] = []
+    const members = [member('solo')]
+    await runTurn({
+      turn: newTurn('t', 'who is it?', 'solo', 0), members, lead: members[0]!, maxParallel: 1, emit: () => {}, signal: new AbortController().signal,
+      history: [past('stopped', 'Elias lit the lamp'), past('failed', ''), past('done', '')],
+      generate: async (_, { messages }) => { seen.push(messages.map((m) => m.content)); return { text: 'Elias', truncated: false } }
+    })
+    expect(seen[0]).toEqual([
+      'a story', expect.stringMatching(/^Elias lit the lamp\n\n\[The user stopped/), 'a story', expect.stringMatching(/^\[Something went wrong/), 'who is it?'
+    ])
   })
 
   it('stops promptly and marks unfinished tasks', async () => {

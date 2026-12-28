@@ -51,7 +51,8 @@ The licences of everything included are in the app's `licenses` folder, inside `
    asked once more, and then the next-best model at reasoning gets a turn.
 2. **Assign.** Each task goes to the highest-rated model for its kind of work. Ties go to whoever has less to do.
 3. **Work.** Independent tasks run at the same time. If a model fails, the next best takes over. If a model
-   *declines* a task, that is shown and not passed to another provider.
+   *declines* a task, that is shown and not passed to another provider. An online model or agent that sends nothing for
+   four minutes counts as failed, and anyone who just had a problem is skipped for two minutes.
 4. **Check.** When a task changes files, the next-best model for that kind of work looks for mistakes. If it finds one,
    the task goes back once to be fixed and is checked again. The task shows the outcome, and you still decide what to save.
 5. **Combine.** The lead writes the final answer from the results.
@@ -118,6 +119,7 @@ Tributary can also give tasks to coding agents installed on your computer, over 
   `opencode.json` and `.claude`. Its edits come back to you for review like any others.
 - Only text edits come back. Other files it makes are left out, and files it deletes are kept. You're told about both.
 - opencode and Kilo are held to rules that Tributary writes into the copy, and get no work unless they've loaded them.
+- Kilo normally copies each session to your Kilo account if you're signed in. Tributary turns that off for its own work.
   Other major versions are refused, since the rules may not work there. To support a new one, update
   `src/main/agents/known.ts` and run `npm run test:agents`, which has a scripted model try to break out.
 - Folders with more than 100 MB of readable files are too big to copy.

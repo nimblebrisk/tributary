@@ -44,6 +44,7 @@ export class OpenAIProvider extends OpenAICompatibleProvider {
       reply.nextStep()
       let response: OpenAI.Responses.Response | undefined
       for await (const event of stream) {
+        request.onSign?.()
         if (event.type === 'response.output_text.delta') reply.add(event.delta)
         else if (event.type === 'response.completed' || event.type === 'response.incomplete') response = event.response
         else if (event.type === 'response.failed') throw this.failure(event.response.error?.code, event.response.error?.message)

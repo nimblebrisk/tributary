@@ -76,6 +76,7 @@ export class AnthropicProvider implements Provider {
         )
         reply.nextStep()
         stream.on('text', (text) => reply.add(text))
+        stream.on('streamEvent', () => request.onSign?.())
         const message = await stream.finalMessage()
 
         const { usage } = message

@@ -7,6 +7,7 @@ import { ProviderError, withoutImages, type ChatMessage, type Checkout, type Gen
 import { checkersFor, noCheckerNote, parseVerdict, VerdictSchema } from './check'
 import { parsePlan, PlanSchema } from './plan'
 import { CHECK_SYSTEM, checkPrompt, DIRECT_SYSTEM, filesNote, fixPrompt, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, planPrompt, REPLAN_PROMPT, TASK_SYSTEM, taskPrompt } from './prompts'
+import { Resting } from './rest'
 import { assign, rank, type PlannedTask } from './route'
 
 export type Generate = (member: Member, request: Omit<GenerateRequest, 'model' | 'maxOutput'>) => Promise<GenerateResult>
@@ -28,12 +29,16 @@ export interface RunOptions {
   draft?: Draft | undefined
   /** Makes a private copy of the draft for an agent to work in. */
   checkOut?: ((task: string) => Promise<Checkout>) | undefined
+  /** Who just had a problem. Shared between turns, so the next one doesn't start by waiting for them again. */
+  resting?: Resting
   generate: Generate
   emit: (event: RunEvent) => void
   signal: AbortSignal
 }
 
 const MAX_ATTEMPTS = 3
+/** Nothing can start until there's a plan, and anyone can make one, so don't wait long for it. */
+const PLAN_PATIENCE_MS = 90_000
 /** How many members to ask for a check, if the first can't give one. */
 const MAX_CHECKERS = 2
 /** Characters of encoded images to send with a request. Beyond this, the oldest are left out. */
@@ -41,7 +46,7 @@ const MAX_IMAGES = 20_000_000
 
 /** Plans a request, runs its tasks across the team, and writes the final answer. Never throws. */
 export async function runTurn(options: RunOptions): Promise<Turn> {
-  const { members, lead, signal, generate, draft } = options
+  const { members, lead, signal, generate, draft, resting = new Resting() } = options
   let turn = options.turn
   const emit = (event: RunEvent): void => {
     turn = applyEvent(turn, event)
@@ -59,11 +64,22 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
 
   const call: Generate = async (member, request) => {
     const messages = member.images === false ? withoutImages(request.messages) : request.messages
-    return generate(member, {
-      ...request, messages,
-      onUsage: ({ input, output, cost = null }) => emit({ type: 'tokens', input, output, cost })
-    })
+    try {
+      const result = await generate(member, {
+        ...request, messages,
+        onUsage: ({ input, output, cost = null }) => emit({ type: 'tokens', input, output, cost })
+      })
+      resting.clear(member)
+      return result
+    } catch (error) {
+      if (!signal.aborted) resting.note(member, error)
+      throw error
+    }
   }
+
+  /** Says that someone did part of the lead's job. `problem` is what went wrong when the lead tried, if it did. */
+  const coveredBy = (member: Member, did: string, problem: string): void =>
+    emit({ type: 'note', text: `${member.name} ${did}, because ${lead.name} ${problem ? `couldn't. ${problem}` : 'just had a problem.'}` })
 
   async function plan(): Promise<PlannedTask[]> {
     const whole: PlannedTask = { id: 'answer', title: 'Answer', skill: 'knowledge', instructions: turn.prompt, dependsOn: [] }
@@ -71,12 +87,13 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     if (members.length === 1) return [whole]
     const system = PLAN_SYSTEM + (draft ? planFilesNote((await draft.paths()).paths) : '')
     const ask = async (planner: Member, messages: ChatMessage[]): Promise<string> =>
-      (await call(planner, { system, messages, schema: { name: 'plan', shape: PlanSchema }, signal })).text
+      (await call(planner, { system, messages, schema: { name: 'plan', shape: PlanSchema }, patience: PLAN_PATIENCE_MS, signal })).text
 
     const messages = [...history, fromUser(planPrompt(request))]
     const standIn = rank('reasoning', members, new Map()).find((member) => member.id !== lead.id)
     let problem = ''
-    for (const planner of standIn ? [lead, standIn] : [lead]) {
+    for (const planner of resting.last(standIn ? [lead, standIn] : [lead])) {
+      emit({ type: 'leading', name: planner.name })
       try {
         const first = await ask(planner, messages)
         // A model that got it wrong usually gets it right once told.
@@ -84,9 +101,10 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
           ? [...messages, { role: 'assistant', content: first }, { role: 'user', content: REPLAN_PROMPT }]
           : messages))
         if (planned) {
-          if (planner !== lead) emit({ type: 'note', text: `${planner.name} split this up, because ${lead.name} couldn't. ${problem}`.trim() })
+          if (planner !== lead) coveredBy(planner, 'split this up', problem)
           return planned
         }
+        problem ||= `${planner.name} didn't reply with a plan.`
       } catch (error) {
         if (signal.aborted) throw error
         problem ||= messageOf(error)
@@ -138,14 +156,15 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
   async function work(id: string, direct: boolean): Promise<void> {
     const task = getTask(id)
     const assigned = members.find((member) => member.id === task.memberId)!
-    const others = rank(task.skill, members, loadNow()).filter((member) => member.id !== assigned.id)
+    // Someone may have run into trouble since this was assigned.
+    const candidates = resting.last([assigned, ...rank(task.skill, members, loadNow()).filter((member) => member.id !== assigned.id)])
     const inputs = task.dependsOn.map(getTask)
     const messages: ChatMessage[] = [
       ...history, fromUser(direct ? request : taskPrompt(request, task, inputs, turn.tasks))
     ]
     const say = (text: string): void => emit(direct ? { type: 'answer-text', text } : { type: 'task-text', id, text })
 
-    for (const member of [assigned, ...others].slice(0, MAX_ATTEMPTS)) {
+    for (const member of candidates.slice(0, MAX_ATTEMPTS)) {
       emit({
         type: 'task', id,
         patch: { status: 'working', memberId: member.id, memberName: member.name, color: member.color, output: '', activity: [] }
@@ -214,7 +233,7 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     }
 
     try {
-      const checkers = checkersFor(task.skill, author, members, loadNow())
+      const checkers = resting.last(checkersFor(task.skill, author, members, loadNow()))
       if (checkers.length === 0) return set({ status: 'skipped', note: noCheckerNote(task.skill, members) })
       let first
       try {
@@ -281,29 +300,38 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
 
   async function merge(): Promise<void> {
     emit({ type: 'merging' })
-    try {
-      const result = await call(lead, {
-        system: MERGE_SYSTEM,
-        messages: [...history, fromUser(mergePrompt(request, turn.tasks, draft?.changes() ?? []))],
-        onText: (text) => emit({ type: 'answer-text', text }),
-        signal
-      })
-      if (!result.text.trim()) throw new ProviderError('other', `${lead.name} sent back an empty reply.`)
-      if (result.truncated) emit({ type: 'note', text: `${lead.name} hit its length limit, so the answer may be cut short.` })
-    } catch (error) {
-      if (signal.aborted) throw error
-      // The team's work is still good, so show it rather than losing it.
-      emit({ type: 'answer-reset' })
-      emit({ type: 'note', text: `The results below are uncombined. ${messageOf(error)}` })
-      const done = turn.tasks.filter((task) => task.status === 'done')
-      emit({ type: 'answer-text', text: done.map((task) => `## ${task.title}\n\n${task.output}`).join('\n\n') })
+    const messages = [...history, fromUser(mergePrompt(request, turn.tasks, draft?.changes() ?? []))]
+    const others = rank('writing', members, new Map()).filter((member) => member.id !== lead.id)
+    let problem = ''
+    for (const writer of resting.last([lead, ...others]).slice(0, MAX_ATTEMPTS)) {
+      emit({ type: 'leading', name: writer.name })
+      try {
+        const result = await call(writer, { system: MERGE_SYSTEM, messages, onText: (text) => emit({ type: 'answer-text', text }), signal })
+        if (!result.text.trim()) throw new ProviderError('other', `${writer.name} sent back an empty reply.`)
+        if (writer !== lead) coveredBy(writer, 'put this together', problem)
+        if (result.truncated) emit({ type: 'note', text: `${writer.name} hit its length limit, so the answer may be cut short.` })
+        return
+      } catch (error) {
+        if (signal.aborted) throw error
+        problem ||= messageOf(error)
+        emit({ type: 'answer-reset' })
+        if (error instanceof ProviderError && !error.canHandOff) break
+      }
     }
+    // The team's work is still good, so show it rather than losing it.
+    emit({ type: 'note', text: `The results below are uncombined. ${problem}` })
+    emit({ type: 'answer-text', text: resultsOf(turn) })
   }
 
   try {
     const planned = await plan()
     signal.throwIfAborted()
-    emit({ type: 'planned', tasks: assign(planned, members, options.among) })
+    const ready = members.filter((member) => !resting.has(member))
+    const skipped = ready.length > 0 ? members.filter((member) => resting.has(member)).map(({ name }) => name) : []
+    emit({ type: 'planned', tasks: assign(
+      planned, ready.length > 0 ? ready : members,
+      `${options.among ?? ''}${skipped.length > 0 ? ` (skipping ${skipped.join(' and ')} after a problem)` : ''}`
+    ) })
 
     const [only] = turn.tasks
     if (turn.tasks.length === 1 && only) await work(only.id, true)
@@ -348,13 +376,24 @@ function toMessages(
   // Newest first, so it's the oldest images that are left out.
   const { content: request, images } = read(turn)
   const history = earlier
-    .filter(({ status, answer }) => status === 'done' && answer.trim())
+    .filter(({ status, answer }) => status !== 'done' || answer.trim())
     .toReversed()
     .map((past): ChatMessage[] => {
       const { content, images: seen } = read(past)
-      return [{ role: 'user', content, ...(seen.length > 0 && { images: seen }) }, { role: 'assistant', content: past.answer }]
+      return [{ role: 'user', content, ...(seen.length > 0 && { images: seen }) }, { role: 'assistant', content: replyIn(past) }]
     })
   return { history: history.toReversed().flat(), request, images }
+}
+
+const resultsOf = (turn: Turn): string =>
+  turn.tasks.filter((task) => task.status === 'done').map((task) => `## ${task.title}\n\n${task.output}`).join('\n\n')
+
+/** What the user was shown. Anything unfinished says so, or a model would take it for the whole answer. */
+function replyIn(turn: Turn): string {
+  if (turn.status === 'done') return turn.answer
+  const shown = turn.answer.trim() || resultsOf(turn)
+  const ending = turn.status === 'failed' ? 'Something went wrong here, so this was never fully answered.' : 'The user stopped this answer here, before it was finished.'
+  return `${shown}\n\n[${ending}]`.trim()
 }
 
 function messageOf(error: unknown): string {

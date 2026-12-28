@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SKILL_INFO, type Task, type Turn } from '@shared/types'
 import { CHECK_LABEL } from '../checks'
 import { useApp } from '../state'
+import { Elapsed } from './Elapsed'
 
 interface Stream {
   key: string
@@ -111,7 +112,10 @@ export function Flow({ turn }: { turn: Turn }) {
               <span className="card-member" title={task.memberName}><i /><span>{task.memberName}</span></span>
               <span className="card-foot">
                 <span key={nowOf(task)} className="card-now">{nowOf(task)}</span>
-                <span key={statusOf(task)} className="card-status">{statusOf(task)}</span>
+                <span key={statusOf(task)} className="card-status">
+                  {statusOf(task)}
+                  {task.status === 'working' && !task.check && !task.output && <Elapsed key={task.memberId} of={`${turn.id} ${task.id} ${task.memberId}`} />}
+                </span>
               </span>
             </button>
           ))}

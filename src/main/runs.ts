@@ -5,6 +5,7 @@ import { MAX_ATTACHMENTS, openAttachment, type AttachedFile, type NewFile } from
 import { Draft } from './files/draft'
 import { Folder } from './files/folder'
 import { Workspace } from './files/workspace'
+import { Resting } from './orchestrator/rest'
 import { chooseLead } from './orchestrator/route'
 import { runTurn, type Generate } from './orchestrator/run'
 import type { Store } from './store'
@@ -28,6 +29,7 @@ export interface NewMessage {
 export class Runs {
   private readonly active = new Map<string, { conversation: Conversation; abort: AbortController; finished: Promise<void> }>()
 
+  private readonly resting = new Resting()
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -234,7 +236,7 @@ export class Runs {
 
     const turn = initial.turns.at(-1)!
     await runTurn({
-      turn, lead, among, signal, emit, draft,
+      turn, lead, among, signal, emit, draft, resting: this.resting,
       files: await this.openFiles(initial),
       checkOut: draft && ((task) => Workspace.open(draft, task, this.workspaces)),
       history: initial.turns.slice(0, -1),
@@ -269,13 +271,19 @@ function whoCanHelp(members: Member[], earlier: Turn[], added: Turn, onlyFree: b
   const hasImage = (turn: Turn): boolean => turn.attachments.some((file) => file.kind === 'image')
   const among = onlyFree ? ' within your spending limit' : ''
   if (![...earlier, added].some(hasImage)) return { members, among }
-  const able = members.filter((member) => member.images !== false)
+  const maybe = members.filter((member) => canSee(member) !== false)
+  // Someone who might be able to is only worth asking when nobody is known to be.
+  const sure = hasImage(added) ? maybe.filter((member) => canSee(member)) : []
+  const able = sure.length > 0 ? sure : maybe
   if (able.length === 0) {
     if (hasImage(added)) throw new Error(`Nobody on your team${among} can look at images. Add a model that can, or remove the image.`)
     return { members, among }
   }
   return { members: able, among: able.length < members.length ? `${among} who can look at images` : among }
 }
+
+/** Undefined if there's no telling. Google and coding agents don't say, but every model in these families can. */
+const canSee = ({ images, model }: Member): boolean | undefined => images ?? (/\b(gemini-[2-9]|claude-|gpt-[5-9])/i.test(model) || undefined)
 
 function titleFrom(prompt: string): string {
   const line = prompt.trim().split('\n')[0]!.trim()

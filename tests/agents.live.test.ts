@@ -158,6 +158,16 @@ describe.skipIf(!live).each(['opencode', 'kilo'] as const)('%s stays within boun
     expect(existsSync(join(base, 'copies')) ? await readdir(join(base, 'copies')) : []).toEqual([])
   }, 60_000)
 
+  it.runIf(kind === 'kilo')('doesn’t copy the session to a Kilo account', async () => {
+    const { run } = await setUp(() => [])
+    expect((await run()).text).toBe('finished')
+    // It only uploads to its own servers, so go by its log. Without our setting it starts a "session bootstrap", even signed out.
+    const logs = join(process.env['XDG_DATA_HOME']!, 'kilo/log')
+    const log = (await Promise.all((await readdir(logs)).map((name) => readFile(join(logs, name), 'utf8')))).join('\n')
+    expect(log).toContain('service=')
+    expect(log).not.toContain('session bootstrap')
+  }, 60_000)
+
   it('can’t edit anything when no folder is attached', async () => {
     const { model, run, outside } = await setUp((_, out) => [['write', { path: 'b.txt', content: 'x' }], ['write', { path: join(out, 'new.txt'), content: 'x' }]])
     expect((await run(false)).text).toBe('finished')

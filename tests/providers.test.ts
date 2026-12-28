@@ -1,12 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ProviderKind } from '@shared/types'
 import { PlanSchema } from '../src/main/orchestrator/plan'
 import { AnthropicProvider } from '../src/main/providers/anthropic'
 import { OllamaProvider } from '../src/main/providers/ollama'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { OpenAICompatibleProvider } from '../src/main/providers/openaiCompatible'
-import type { GenerateRequest, Provider, Tool, Usage } from '../src/main/providers/types'
+import { createProvider } from '../src/main/providers'
+import { impatient } from '../src/main/providers/patience'
+import { ProviderError, type GenerateRequest, type Provider, type Tool, type Usage } from '../src/main/providers/types'
 import { z } from 'zod'
 
 /** These run the real SDKs over real HTTP, against a local stand-in for each provider. */
@@ -344,6 +347,41 @@ describe('Anthropic', () => {
   it('explains a bad key', async () => {
     const { url } = await serve((_, r) => json(r, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
     await expect(make(url).listModels()).rejects.toMatchObject({ kind: 'auth', message: "Anthropic didn't accept the API key." })
+  })
+})
+
+describe('a service that goes quiet', () => {
+  const ask = (url: string, extra: Partial<GenerateRequest> = {}) =>
+    impatient(new OpenAICompatibleProvider('google', 'Google', `${url}/v1`, 'key'), 'Google').generate(request({ patience: 150, ...extra }))
+  const piece = (content: string, finish: string | null = null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`
+
+  it('is given up on, whether it never starts or stops partway', async () => {
+    for (const start of [false, true]) {
+      const { url } = await serve((_, r) => { if (start) r.writeHead(200, { 'content-type': 'text/event-stream' }).write(piece('Hel')) })
+      await expect(ask(url)).rejects.toMatchObject({ kind: 'offline', message: 'Google took too long to respond.' })
+    }
+  })
+  it('has as long as it likes while something keeps arriving', async () => {
+    const { url } = await serve((_, r) => {
+      r.writeHead(200, { 'content-type': 'text/event-stream' })
+      let sent = 0
+      const timer = setInterval(() => {
+        r.write(piece('a', ++sent === 8 ? 'stop' : null))
+        if (sent === 8) { clearInterval(timer); r.end('data: [DONE]\n\n') }
+      }, 50)
+    })
+    expect((await ask(url)).text).toBe('aaaaaaaa')
+  })
+  it('is stopped by the user as usual', async () => {
+    const { url } = await serve(() => {})
+    const abort = new AbortController()
+    setTimeout(() => abort.abort(), 30)
+    await expect(ask(url, { signal: abort.signal })).rejects.not.toBeInstanceOf(ProviderError)
+  })
+  it('isn’t rushed if it runs on the user’s own computer or network', async () => {
+    const isRushed = (kind: ProviderKind, baseURL: string) => createProvider({ id: 'x', kind, label: 'X', baseURL }, 'k', '').constructor === Object
+    expect([isRushed('ollama', 'http://localhost:11434/v1'), isRushed('custom', 'http://192.168.1.5/v1'), isRushed('custom', 'https://ai.example.com/v1'), isRushed('google', 'https://g.example/v1')])
+      .toEqual([false, false, true, true])
   })
 })
 

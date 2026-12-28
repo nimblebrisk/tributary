@@ -277,6 +277,17 @@ describe('files sent with a message', () => {
     expect(requests.map((r) => r.model)).toEqual(['m1'])
     expect(turn!.tasks[0]!.reason).toBe('The only one on your team who can look at images.')
   })
+  it('prefers members known to see images over ones that might', async () => {
+    const { runs, settings, requests, done, files } = await begin([undefined, undefined])
+    const team = { ...settings, members: settings.members.map((m, i) => (i === 1 ? { ...m, model: 'gemini-4-helium' } : m)) }
+    const { id } = await runs.start(null, { prompt: 'Look', files: files(['cat.png', png]) }, team)
+    await done(id)
+    expect(requests.map((r) => r.model)).toEqual(['gemini-4-helium'])
+    // A follow-up may not be about the image, so everyone who might manage is back.
+    await runs.start(id, { prompt: 'And?' }, team)
+    await done(id)
+    expect(new Set(requests.slice(1).map((r) => r.model)).size).toBe(2)
+  })
   it('changes nothing if nobody can look at images', async () => {
     const { store, runs, settings, files } = await begin([false])
     await expect(runs.start(null, { prompt: 'Look', files: files(['cat.png', png]) }, settings)).rejects.toThrow(/Nobody on your team can look/)

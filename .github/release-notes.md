@@ -14,7 +14,7 @@ For Linux on an ARM processor, pick the file with `arm64` in its name instead.
 Tributary isn't signed with a paid certificate yet, so your computer will warn you that it doesn't know who made it.
 Only continue if you downloaded it from this page.
 
-- **Windows:** in the blue "Windows protected your PC" window, choose **More info**, then **Run anyway**. If Smart App
+- **Windows:** in the "Windows protected your PC" window, choose **More info**, then **Run anyway**. If Smart App
   Control is on, Windows blocks unsigned apps completely.
 - **Mac:** drag Tributary into Applications and open it. When the warning appears, close it, go to **System Settings >
   Privacy & Security**, scroll down and choose **Open Anyway**. If macOS later asks to use "Tributary Safe Storage", that's where your API

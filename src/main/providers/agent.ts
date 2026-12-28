@@ -30,6 +30,8 @@ interface Handlers {
   onText?(text: string): void
   onTool?(call: ToolCall): void
   onBlocked?(what: string): void
+  /** Called for every message about its progress, whatever it says. */
+  onSign?: (() => void) | undefined
   /** Dollars so far, if the agent keeps count. */
   onCost?(dollars: number): void
 }
@@ -81,6 +83,7 @@ export class AgentProvider implements Provider {
     let cost: number | undefined
     const handlers: Handlers = {
       canEdit,
+      onSign: request.onSign,
       onText: (text) => reply.add(text),
       onTool: (call) => {
         reply.nextStep()
@@ -132,7 +135,7 @@ export class AgentProvider implements Provider {
     if (!program) throw new ProviderError('missing', `${this.label} isn't installed, or couldn't be found.`)
     if (known) await writeFile(join(dir, known.rulesFile), JSON.stringify(known.rules(handlers.canEdit), null, 2))
 
-    const child = launch(program, args, dir)
+    const child = launch(program, args, dir, known?.env)
     let lastWords = ''
     child.stderr.on('data', (chunk: Buffer) => { lastWords = (lastWords + chunk.toString()).slice(-4000) })
     const stopped = new Promise<never>((_, reject) => {
@@ -210,6 +213,7 @@ function clientFor(dir: string, handlers: Handlers): acp.ClientApp {
   return acp
     .client({ name: APP_NAME })
     .onNotification('session/update', ({ params: { update } }) => {
+      handlers.onSign?.()
       if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') handlers.onText?.(update.content.text)
       if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') handlers.onTool?.(merge(update))
       if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD') handlers.onCost?.(update.cost.amount)

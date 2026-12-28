@@ -5,10 +5,19 @@ import { DemoProvider } from './demo'
 import { OllamaProvider } from './ollama'
 import { OpenAIProvider } from './openai'
 import { OpenAICompatibleProvider } from './openaiCompatible'
+import { isLocalHost } from '../team'
+import { impatient } from './patience'
 import type { Provider } from './types'
 
 /** `scratch` is a folder for agents' temporary files. */
 export function createProvider(connection: Connection, apiKey: string, scratch: string): Provider {
+  const provider = build(connection, apiKey, scratch)
+  const { kind, label, baseURL } = connection
+  const isLocal = kind === 'demo' || kind === 'ollama' || (kind === 'custom' && isLocalHost(new URL(baseURL).hostname))
+  return isLocal ? provider : impatient(provider, label)
+}
+
+function build(connection: Connection, apiKey: string, scratch: string): Provider {
   const { kind, label, baseURL } = connection
   switch (kind) {
     case 'anthropic':

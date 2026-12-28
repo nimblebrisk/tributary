@@ -7,6 +7,7 @@ import { animate, Follower } from '../motion'
 import { useApp, useBusy } from '../state'
 import { SentFiles } from './Attachments'
 import { Changes } from './Changes'
+import { Elapsed } from './Elapsed'
 import { Flow } from './Flow'
 import { Markdown } from './Markdown'
 
@@ -81,10 +82,10 @@ function TurnView({ conversationId, turn, busy }: { conversationId: string; turn
         </div>
       )}
 
-      {turn.status === 'planning' && <p className="status working">{turn.leadName} is deciding how to split this up</p>}
+      {turn.status === 'planning' && <p className="status working">{turn.leadName} is deciding how to split this up<Elapsed key={turn.leadName} of={`${turn.id} plan ${turn.leadName}`} /></p>}
       {turn.tasks.length > 1 && <Flow turn={turn} />}
-      {only && !turn.answer && isActive(turn) && <p className="status working">{only.memberName} is working{only.activity.length > 0 && `. ${only.activity.at(-1)}`}</p>}
-      {turn.status === 'merging' && !turn.answer && <p className="status working">{turn.leadName} is combining the results</p>}
+      {only && !turn.answer && isActive(turn) && <p className="status working">{only.memberName} is working<Elapsed key={only.memberId} of={`${turn.id} ${only.id} ${only.memberId}`} />{only.activity.length > 0 && `. ${only.activity.at(-1)}`}</p>}
+      {turn.status === 'merging' && !turn.answer && <p className="status working">{turn.leadName} is combining the results<Elapsed key={turn.leadName} of={`${turn.id} merge ${turn.leadName}`} /></p>}
 
       {turn.answer && (
         <div className="answer">

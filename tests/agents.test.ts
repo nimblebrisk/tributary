@@ -7,6 +7,7 @@ import { Draft } from '../src/main/files/draft'
 import { Folder } from '../src/main/files/folder'
 import { Workspace } from '../src/main/files/workspace'
 import { AgentProvider, isAllowed } from '../src/main/providers/agent'
+import { impatient } from '../src/main/providers/patience'
 import type { GenerateRequest, Usage } from '../src/main/providers/types'
 import { withModels } from '../src/main/team'
 import { DEFAULT_SETTINGS, type Connection } from '../src/shared/types'
@@ -107,6 +108,10 @@ describe('talking to an agent', () => {
     expect((await fake('chat', log).generate(request({ messages }))).text).toBe('hello')
     expect(await readFile(log, 'utf8')).toMatch(/Be nice\.[\s\S]*no files[\s\S]*<user>\nfirst\n<\/user>\n<assistant>\nreply[\s\S]*second$/)
     await expect(fake('chat').generate(request({ model: 'gone' }))).rejects.toMatchObject({ kind: 'missing' })
+  })
+  it('gives up on an agent that goes silent, and cleans up', async () => {
+    await expect(impatient(fake('hang'), 'Fake').generate(request({ checkOut, patience: 1500 }))).rejects.toMatchObject({ kind: 'offline', message: 'Fake took too long to respond.' })
+    expect(await readdir(copies)).toEqual([])
   })
   it('passes on images only if it takes them', async () => {
     const messages = [{ role: 'user' as const, content: 'look', images: [{ name: 'cat.png', type: 'image/png' as const, data: 'QUJD' }] }]

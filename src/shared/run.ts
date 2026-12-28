@@ -10,6 +10,7 @@ export type RunEvent =
   | { type: 'task-text'; id: string; text: string }
   | { type: 'activity'; id: string; text: string }
   | { type: 'changes'; changes: FileChange[] }
+  | { type: 'leading'; name: string }
   | { type: 'merging' }
   | { type: 'answer-text'; text: string }
   | { type: 'answer-reset' }
@@ -41,6 +42,8 @@ export function applyEvent(turn: Turn, event: RunEvent): Turn {
       return editTask(event.id, (task) => ({ ...task, activity: [...task.activity, event.text] }))
     case 'changes':
       return { ...turn, changes: event.changes }
+    case 'leading':
+      return { ...turn, leadName: event.name }
     case 'merging':
       return { ...turn, status: 'merging' }
     case 'answer-text':

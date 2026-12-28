@@ -93,6 +93,7 @@ export class OpenAICompatibleProvider implements Provider {
       let finish: string | null = null
       let usage: OpenAI.CompletionUsage | undefined
       for await (const chunk of stream) {
+        request.onSign?.()
         usage = chunk.usage ?? usage // Some servers send a running total with every piece.
         const choice = chunk.choices[0]
         if (!choice) continue

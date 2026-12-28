@@ -52,7 +52,7 @@ for (const [network, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0',
 for (const [network, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) LOCAL_ADDRESSES.addSubnet(network, bits, 'ipv6')
 
 /** `host` comes from a parsed URL, which has already turned odd spellings of an address into the usual one. */
-function isLocalHost(host: string): boolean {
+export function isLocalHost(host: string): boolean {
   const address = host.replace(/^\[|\]$/g, '')
   const version = isIP(address)
   if (version > 0) return LOCAL_ADDRESSES.check(address, version === 6 ? 'ipv6' : 'ipv4')

@@ -66,6 +66,10 @@ export interface GenerateRequest {
   /** Reports what an agent did with its own tools. */
   onActivity?: (text: string) => void
   onText?: (text: string) => void
+  /** Called whenever anything arrives, even if it isn't text. */
+  onSign?: () => void
+  /** Milliseconds of silence to put up with, if not the usual. Ignored by models that run locally. */
+  patience?: number
   /** Called before each step. Throws if there shouldn't be another. */
   onStep?: () => void
   onUsage?: (usage: Usage) => void

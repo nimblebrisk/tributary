@@ -37,14 +37,14 @@ export function splitCommand(command: string): string[] {
   return [...command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(([, a, b, c]) => a ?? b ?? c ?? '')
 }
 
-export function launch(program: string, args: string[], cwd: string): AgentProcess {
+export function launch(program: string, args: string[], cwd: string, env: Record<string, string> = {}): AgentProcess {
   // Windows can only start .cmd files through its shell.
   const shell = isWindows && /\.(cmd|bat)$/i.test(program)
   return spawn(shell ? `"${program}"` : program, args, {
     cwd, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     // Its own group, so anything it starts can be stopped along with it.
     detached: !isWindows,
-    env: { ...process.env, PATH: programFolders().join(delimiter) }
+    env: { ...process.env, ...env, PATH: programFolders().join(delimiter) }
   })
 }
 
