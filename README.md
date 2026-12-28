@@ -87,8 +87,9 @@ from their scores, and neither Arena nor Epoch AI endorses them.
   and other documents aren't supported yet.
 - When there are images, tasks go only to models that can see them, as far as their provider says. A model that can't is
   told an image's name instead.
-- **Rename** a conversation by double-clicking it, and search titles, messages and answers with Ctrl+F or Cmd+F.
+- **Rename** a conversation with its pencil or by double-clicking it, and search titles, messages and answers with Ctrl+F or Cmd+F.
 - **Zoom** with Ctrl or Cmd and + or -. Ctrl+0 or Cmd+0 goes back to the normal size.
+- **On a touchscreen**, buttons and menus are bigger, and the ones that usually wait for the mouse are always shown.
 - You get a notification when an answer is ready and Tributary isn't the window you're using.
 
 ## Working with files

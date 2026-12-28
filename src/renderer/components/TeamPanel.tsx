@@ -304,6 +304,12 @@ function Strengths() {
                       aria-label={`${member.name}, ${SKILL_INFO[skill].label}`}
                       style={{ '--level': `${value * 20}%` } as React.CSSProperties}
                       onChange={(e) => void setStrengths(member.id, { ...member.strengths, [skill]: Number(e.target.value) })}
+                      // Touching a slider moves it at once. If the finger was only scrolling past, put it back.
+                      onPointerDown={(e) => { e.currentTarget.dataset['before'] = String(value) }}
+                      onPointerCancel={(e) => {
+                        const before = Number(e.currentTarget.dataset['before'] ?? value)
+                        if (before !== value) void setStrengths(member.id, { ...member.strengths, [skill]: before })
+                      }}
                     />
                     <span>{value}</span>
                   </td>
