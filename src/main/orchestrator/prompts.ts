@@ -18,6 +18,12 @@ How to split:
 Reply with only a JSON object in this form:
 {"tasks":[{"id":"short-id","title":"Two to five words","skill":"coding","instructions":"What to do","dependsOn":[]}]}`
 
+/** The request comes last, so without a reminder some models answer it instead of planning. */
+export const planPrompt = (request: string): string =>
+  `<user_request>\n${request}\n</user_request>\n\nPlan this request. Don't answer it or start on the work; the team does that next. Reply with only the JSON object.`
+
+export const REPLAN_PROMPT = `That wasn't a plan. Don't answer the request yourself. Reply with only the JSON object described in your instructions, with every field filled in.`
+
 export const DIRECT_SYSTEM = `Answer the user's latest message directly and completely. Use Markdown where it helps.`
 
 export const TASK_SYSTEM = `You are one member of a team working on the user's request. Do only the task you are given, and do it completely; a teammate will combine everyone's results. Return just the result, with no preamble. If something you need is missing, say what it is instead of guessing.`

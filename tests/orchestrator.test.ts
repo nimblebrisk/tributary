@@ -128,6 +128,30 @@ describe('running a turn', () => {
     }
   })
 
+  it('asks again when the lead answers instead of planning', async () => {
+    let asked = 0
+    const { turn, calls } = await run(({ stage }) => (stage === 'plan' ? (asked++ === 0 ? '## The answer is 42' : planJson(step('a'), step('b'))) : 'x'))
+    expect(calls.filter((c) => c.stage === 'plan').map((c) => c.member)).toEqual(['lead', 'lead'])
+    expect(calls[0]!.prompt).toMatch(/the request[\s\S]*Don't answer it/)
+    expect(calls[1]!.prompt).toContain("wasn't a plan")
+    expect(turn.tasks).toHaveLength(2)
+    expect(turn.notes).toEqual([])
+  })
+
+  it('lets a teammate plan when the lead can’t', async () => {
+    for (const [bad, tries] of [['sorry, no', 2], [new ProviderError('rate', 'Too busy.'), 1]] as const) {
+      const { turn, calls } = await run(({ stage, member: who }) => (stage !== 'plan' ? 'x' : who === 'lead' ? bad : planJson(step('a'), step('b'))))
+      expect(calls.filter((c) => c.stage === 'plan').map((c) => c.member)).toEqual([...Array(tries).fill('lead'), 'helper'])
+      expect(turn.tasks).toHaveLength(2)
+      expect(turn.notes).toEqual([expect.stringContaining('helper split this up')])
+    }
+  })
+
+  it('doesn’t shop a refused plan around', async () => {
+    const { calls } = await run(({ stage }) => (stage === 'plan' ? new ProviderError('refused', 'Declined.') : 'x'))
+    expect(calls.filter((c) => c.stage === 'plan')).toHaveLength(1)
+  })
+
   it('runs independent tasks at the same time, up to the limit', async () => {
     let now = 0
     let peak = 0

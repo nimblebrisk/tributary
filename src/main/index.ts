@@ -8,6 +8,7 @@ import { Secrets } from './secrets'
 import { Spending } from './spending'
 import { Store } from './store'
 import { explainFailedStart, watchForCrashes } from './trouble'
+import { handleZoomKeys } from './zoom'
 
 // Chromium only looks for the system keychain on desktops it recognises. On others, such as
 // niri, Sway or Hyprland, it would fall back to storing keys unprotected, so ask for it by name.
@@ -76,6 +77,7 @@ async function start(): Promise<void> {
 
   window = createWindow()
   watchForCrashes(window)
+  handleZoomKeys(window.webContents)
   runs = registerRequests(store, secrets, spending, window.webContents, workspaces)
   loadWindow(window)
 

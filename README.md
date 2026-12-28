@@ -47,7 +47,8 @@ The licences of everything included are in the app's `licenses` folder, inside `
 ## How a request flows
 
 1. **Plan.** The lead model splits the request into up to six tasks, each labelled with a kind of work: coding,
-   reasoning, math, writing, knowledge or quick jobs. Simple requests stay whole.
+   reasoning, math, writing, knowledge or quick jobs. Simple requests stay whole. If the lead's plan can't be used, it's
+   asked once more, and then the next-best model at reasoning gets a turn.
 2. **Assign.** Each task goes to the highest-rated model for its kind of work. Ties go to whoever has less to do.
 3. **Work.** Independent tasks run at the same time. If a model fails, the next best takes over. If a model
    *declines* a task, that is shown and not passed to another provider.
@@ -86,6 +87,7 @@ from their scores, and neither Arena nor Epoch AI endorses them.
 - When there are images, tasks go only to models that can see them, as far as their provider says. A model that can't is
   told an image's name instead.
 - **Rename** a conversation by double-clicking it, and search titles, messages and answers with Ctrl+F or Cmd+F.
+- **Zoom** with Ctrl or Cmd and + or -. Ctrl+0 or Cmd+0 goes back to the normal size.
 - You get a notification when an answer is ready and Tributary isn't the window you're using.
 
 ## Working with files

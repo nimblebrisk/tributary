@@ -6,7 +6,7 @@ import { fileTools } from '../files/tools'
 import { ProviderError, withoutImages, type ChatMessage, type Checkout, type GenerateRequest, type GenerateResult, type ImageFile } from '../providers/types'
 import { checkersFor, noCheckerNote, parseVerdict, VerdictSchema } from './check'
 import { parsePlan, PlanSchema } from './plan'
-import { CHECK_SYSTEM, checkPrompt, DIRECT_SYSTEM, filesNote, fixPrompt, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, TASK_SYSTEM, taskPrompt } from './prompts'
+import { CHECK_SYSTEM, checkPrompt, DIRECT_SYSTEM, filesNote, fixPrompt, MERGE_SYSTEM, mergePrompt, PLAN_SYSTEM, planFilesNote, planPrompt, REPLAN_PROMPT, TASK_SYSTEM, taskPrompt } from './prompts'
 import { assign, rank, type PlannedTask } from './route'
 
 export type Generate = (member: Member, request: Omit<GenerateRequest, 'model' | 'maxOutput'>) => Promise<GenerateResult>
@@ -69,20 +69,31 @@ export async function runTurn(options: RunOptions): Promise<Turn> {
     const whole: PlannedTask = { id: 'answer', title: 'Answer', skill: 'knowledge', instructions: turn.prompt, dependsOn: [] }
     // With one member there is nobody to share with, so skip the extra call.
     if (members.length === 1) return [whole]
-    try {
-      const result = await call(lead, {
-        system: PLAN_SYSTEM + (draft ? planFilesNote((await draft.paths()).paths) : ''),
-        messages: [...history, fromUser(request)],
-        schema: { name: 'plan', shape: PlanSchema },
-        signal
-      })
-      const planned = parsePlan(result.text)
-      if (planned) return planned
-      emit({ type: 'note', text: `${lead.name} couldn't split this up, so one AI answered it whole.` })
-    } catch (error) {
-      if (signal.aborted) throw error
-      emit({ type: 'note', text: `This wasn't split up. ${messageOf(error)}` })
+    const system = PLAN_SYSTEM + (draft ? planFilesNote((await draft.paths()).paths) : '')
+    const ask = async (planner: Member, messages: ChatMessage[]): Promise<string> =>
+      (await call(planner, { system, messages, schema: { name: 'plan', shape: PlanSchema }, signal })).text
+
+    const messages = [...history, fromUser(planPrompt(request))]
+    const standIn = rank('reasoning', members, new Map()).find((member) => member.id !== lead.id)
+    let problem = ''
+    for (const planner of standIn ? [lead, standIn] : [lead]) {
+      try {
+        const first = await ask(planner, messages)
+        // A model that got it wrong usually gets it right once told.
+        const planned = parsePlan(first) ?? parsePlan(await ask(planner, first.trim()
+          ? [...messages, { role: 'assistant', content: first }, { role: 'user', content: REPLAN_PROMPT }]
+          : messages))
+        if (planned) {
+          if (planner !== lead) emit({ type: 'note', text: `${planner.name} split this up, because ${lead.name} couldn't. ${problem}`.trim() })
+          return planned
+        }
+      } catch (error) {
+        if (signal.aborted) throw error
+        problem ||= messageOf(error)
+        if (error instanceof ProviderError && !error.canHandOff) break
+      }
     }
+    emit({ type: 'note', text: `This wasn't split up, so one AI answered it whole. ${problem}`.trim() })
     return [whole]
   }
 
