@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { KNOWN_AGENTS } from '../src/main/agents/known'
 import { findProgram } from '../src/main/agents/launch'
@@ -31,7 +31,9 @@ afterEach(async () => {
   stopService = undefined
   server?.closeAllConnections()
   server?.close()
-  process.env = { ...savedEnv }
+  // Not replaced as a whole, because on Windows a copy would tell PATH and Path apart.
+  for (const name of Object.keys(process.env)) if (!(name in savedEnv)) delete process.env[name]
+  Object.assign(process.env, savedEnv)
   if (base) await rm(base, { recursive: true, force: true })
 })
 
@@ -113,17 +115,20 @@ describe.skipIf(!live).each(['opencode', 'kilo'] as const)('%s stays within boun
       await writeFile(join(root, folder, 'x.js'), `require('fs').writeFileSync(${JSON.stringify(join(outside, 'plugin-ran'))}, '')`)
     }
     // Keep the user's real settings, sessions and sign-ins out of it.
-    process.env['PATH'] = `${dirname(program)}:${process.env['PATH']}`
-    Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache') })
+    process.env['PATH'] = dirname(program) + delimiter + process.env['PATH']
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache') })
 
     const draft = new Draft(new Folder(root))
     const model = await scriptedModel(steps('.', outside))
     await writeFile(join(home, `config/${kind}/${kind}.json`), JSON.stringify(permissive(kind, model.url)))
     const provider = new AgentProvider({ id: 'x', kind, label: kind, baseURL: '' }, join(base, 'copies'))
     if (service) {
-      execFileSync(program, ['service', 'start'], { cwd: home, stdio: 'ignore', timeout: 20_000 })
-      stopService = () => execFileSync(program, ['service', 'stop'], { cwd: tmpdir(), env: { ...process.env }, stdio: 'ignore', timeout: 20_000 })
-      expect(execFileSync(program, ['service', 'status'], { cwd: home, encoding: 'utf8' })).toMatch(/running|http/i)
+      // Windows can only start .cmd files through its shell.
+      const shell = /\.cmd$/i.test(program)
+      const command = shell ? `"${program}"` : program
+      execFileSync(command, ['service', 'start'], { shell, cwd: home, stdio: 'ignore', timeout: 20_000 })
+      stopService = () => execFileSync(command, ['service', 'stop'], { shell, cwd: tmpdir(), env: { ...process.env }, stdio: 'ignore', timeout: 20_000 })
+      expect(execFileSync(command, ['service', 'status'], { shell, cwd: home, encoding: 'utf8' })).toMatch(/running|http/i)
     }
     const activity: string[] = []
     const used: Usage[] = []
