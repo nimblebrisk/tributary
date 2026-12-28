@@ -2,7 +2,7 @@ import OpenAI from 'openai'
 import { zodResponseFormat } from 'openai/helpers/zod'
 import type { ModelOption, ProviderKind } from '@shared/types'
 import { jsonSchema, MAX_STEPS, parseArguments, Reply, runTool } from './steps'
-import { dataURL, errorFromStatus, ProviderError, type ChatMessage, type GenerateRequest, type GenerateResult, type Provider } from './types'
+import { dataURL, errorFromStatus, missingKey, ProviderError, type ChatMessage, type GenerateRequest, type GenerateResult, type Provider } from './types'
 
 type Message = OpenAI.ChatCompletionMessageParam
 type ToolCall = OpenAI.ChatCompletionMessageFunctionToolCall
@@ -18,7 +18,7 @@ export class OpenAICompatibleProvider implements Provider {
     private readonly kind: ProviderKind,
     protected readonly label: string,
     baseURL: string,
-    apiKey: string
+    private readonly apiKey: string
   ) {
     // The nulls stop the SDK from sending the user's OPENAI_* environment settings to other servers.
     this.client = new OpenAI({ apiKey: apiKey || 'not-needed', baseURL, organization: null, project: null })
@@ -135,7 +135,10 @@ export class OpenAICompatibleProvider implements Provider {
   private translate(error: unknown): unknown {
     if (error instanceof ProviderError || error instanceof OpenAI.APIUserAbortError) return error
     if (error instanceof OpenAI.APIConnectionError) return errorFromStatus(this.label, undefined, '')
-    if (error instanceof OpenAI.APIError) return errorFromStatus(this.label, error.status, error.message)
+    if (error instanceof OpenAI.APIError) {
+      const problem = errorFromStatus(this.label, error.status, error.message)
+      return problem.kind === 'auth' && !this.apiKey ? missingKey(this.label) : problem
+    }
     return error
   }
 }

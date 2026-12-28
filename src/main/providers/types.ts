@@ -101,6 +101,10 @@ export class ProviderError extends Error {
   }
 }
 
+/** For when there's no key to send, so blaming the key would be misleading. */
+export const missingKey = (label: string): ProviderError =>
+  new ProviderError('auth', `${label} needs an API key, and none is saved. Connect it under Team with its key.`)
+
 export function errorFromStatus(label: string, status: number | undefined, detail: string): ProviderError {
   // Gemini reports a bad key as a 400, not a 401.
   if (status === 400 && /api key/i.test(detail)) return errorFromStatus(label, 401, detail)

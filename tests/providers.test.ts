@@ -148,6 +148,13 @@ describe('OpenAI-compatible', () => {
     await expect(make(url).generate(request())).rejects.toMatchObject({ name: 'ProviderError', kind })
   })
 
+  it('doesn’t blame a key that was never there', async () => {
+    const { url } = await serve((_, r) => json(r, 401, { error: { message: 'no' } }))
+    await expect(new OpenAICompatibleProvider('custom', 'Test', `${url}/v1`, '').generate(request()))
+      .rejects.toMatchObject({ kind: 'auth', message: expect.stringContaining('none is saved') })
+    await expect(make(url).generate(request())).rejects.toMatchObject({ message: "Test didn't accept the API key." })
+  })
+
   it('recognises Gemini’s way of rejecting a key, in both shapes it uses', async () => {
     const error = { error: { code: 400, message: 'Please pass a valid API key', status: 'INVALID_ARGUMENT' } }
     for (const body of [error, [error]]) {

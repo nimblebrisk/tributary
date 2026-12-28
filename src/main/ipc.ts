@@ -11,7 +11,7 @@ import { checkFolder } from './files/folder'
 import { notifyFinished } from './notify'
 import type { Generate } from './orchestrator/run'
 import { createProvider } from './providers'
-import type { Provider } from './providers/types'
+import { missingKey, type Provider } from './providers/types'
 import { Runs } from './runs'
 import type { Secrets } from './secrets'
 import { generateWithin, isKnownFree, limitMessage, type Spending } from './spending'
@@ -74,8 +74,12 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
     if (!connection) throw new Error('That AI is no longer connected.')
     return connection
   }
-  const providerFor = async (connectionId: string): Promise<Provider> =>
-    createProvider(findConnection(connectionId), await secrets.get(connectionId), workspaces)
+  const providerFor = async (connectionId: string): Promise<Provider> => {
+    const connection = findConnection(connectionId)
+    const key = await secrets.get(connectionId)
+    if (!key && PROVIDERS[connection.kind].key === 'required') throw missingKey(connection.label)
+    return createProvider(connection, key, workspaces)
+  }
 
   const generate: Generate = async (member, request) =>
     generateWithin(
@@ -121,13 +125,17 @@ export function registerRequests(store: Store, secrets: Secrets, spending: Spend
       const key = apiKey.trim()
       if (info.key === 'required' && !key) throw new Error(`Paste your ${info.label} API key first.`)
       if (kind === 'agent') await confirmAgent(command)
-      // Reconnecting a built-in provider updates it. Only ones the user describes can be added more than once.
-      const existing = kind === 'custom' || kind === 'agent' ? undefined : store.settings.connections.find((c) => c.kind === kind)
+      const name = label.trim() || info.label
+      const address = info.editableURL ? checkServerURL(baseURL, key !== '') : info.baseURL
+      // Connecting something again updates it. There can be several servers and agents, so those are told apart by what the user entered.
+      const existing = store.settings.connections.find((c) => c.kind === kind && (
+        kind === 'custom' ? c.label === name && c.baseURL === address : kind !== 'agent'
+      ))
       const connection: Connection = {
         id: existing?.id ?? crypto.randomUUID(),
         kind,
-        label: label.trim() || info.label,
-        baseURL: info.editableURL ? checkServerURL(baseURL, key !== '') : info.baseURL,
+        label: name,
+        baseURL: address,
         ...(kind === 'agent' && { command: command.trim() })
       }
       const models = await createProvider(connection, key, workspaces).listModels()

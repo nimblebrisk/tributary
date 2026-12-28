@@ -17,5 +17,6 @@ Only continue if you downloaded it from this page.
 - **Windows:** in the blue "Windows protected your PC" window, choose **More info**, then **Run anyway**. If Smart App
   Control is on, Windows blocks unsigned apps completely.
 - **Mac:** drag Tributary into Applications and open it. When the warning appears, close it, go to **System Settings >
-  Privacy & Security**, scroll down and choose **Open Anyway**.
+  Privacy & Security**, scroll down and choose **Open Anyway**. If macOS later asks to use "Tributary Safe Storage", that's where your API
+  keys are kept. Choose **Always Allow** so it doesn't ask every time.
 - **AppImage:** right-click the file, open its properties and allow it to run as a program. Then open it.

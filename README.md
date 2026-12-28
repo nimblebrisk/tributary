@@ -39,8 +39,8 @@ To build and check without making a release, start **Release** by hand from the 
 versions for Windows and Linux are built but not opened.
 
 Nothing is signed with a paid certificate, so Windows and macOS warn people the first time. A certificate would be set
-up in `electron-builder.yml`. Until then, macOS
-may also ask for permission to use saved keys after each update, the first time one is needed.
+up in `electron-builder.yml`. Until then, macOS may also ask for permission to use saved keys after each update, the first
+time one is needed. Choose **Always Allow** so it doesn't ask every time you open the app.
 
 The licences of everything included are in the app's `licenses` folder, inside `resources`.
 
