@@ -138,18 +138,28 @@ describe('talking to an agent', () => {
     expect(await readFile(log, 'utf8')).toContain('CANCELLED')
     expect(await readdir(copies)).toEqual([])
   })
-  it.skipIf(process.platform === 'win32')('refuses versions it wasn’t tested with', async () => {
-    const script = join(base, 'opencode')
-    await writeFile(script, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'fixtures/fake-agent.mjs')}" chat\n`)
-    await chmod(script, 0o755)
+  describe.skipIf(process.platform === 'win32')('that it knows', () => {
     const path = process.env['PATH']
-    process.env['PATH'] = `${base}:${path}`
-    try {
-      const old = new AgentProvider({ id: 'o', kind: 'opencode', label: 'opencode', baseURL: '' }, copies)
-      await expect(old.listModels()).rejects.toThrow(/works with opencode version 2, but found 1\.0\.0/)
-    } finally {
-      process.env['PATH'] = path
+    afterEach(() => { process.env['PATH'] = path })
+    const known = async (mode: string, log = ''): Promise<AgentProvider> => {
+      const script = join(base, 'opencode')
+      await writeFile(script, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'fixtures/fake-agent.mjs')}" ${mode} "${log}"\n`)
+      await chmod(script, 0o755)
+      process.env['PATH'] = `${base}:${path}`
+      return new AgentProvider({ id: 'o', kind: 'opencode', label: 'opencode', baseURL: '' }, copies, 1500)
     }
+    it('refuses versions it wasn’t tested with', async () => {
+      await expect((await known('chat')).listModels()).rejects.toThrow(/works with opencode version 2, but found 1\.0\.0/)
+    })
+    it('waits for it to load our rules and its models', async () => {
+      expect((await (await known('rules-late')).generate(request({ model: 'a/two' }))).text).toBe('[a/two]hello')
+    })
+    it('gives it no work if it never loads our rules', async () => {
+      const log = join(base, 'log')
+      await writeFile(log, '')
+      await expect((await known('rules-never', log)).generate(request())).rejects.toThrow(/didn't accept Tributary's safety rules/)
+      expect(await readFile(log, 'utf8')).toBe('')
+    })
   })
 })
 

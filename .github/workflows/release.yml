@@ -124,6 +124,8 @@ jobs:
       - run: npm run build
       - run: |
           curl -fsSL https://ollama.com/install.sh | sh
+          curl -fs localhost:11434 || (nohup ollama serve > /tmp/ollama.log 2>&1 &)
+          curl -fs --retry 20 --retry-delay 1 --retry-connrefused localhost:11434
           ollama pull "$SEES"
           ollama pull "$HELPS"
       - run: |

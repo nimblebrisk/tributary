@@ -8,6 +8,7 @@ const update = (sessionId, body) => send({ method: 'session/update', params: { s
 const text = (sessionId, value) => update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value } })
 const options = ['allow_once', 'allow_always', 'reject_once'].map((kind) => ({ optionId: kind, kind, name: kind }))
 let cwd = ''
+let opened = 0
 let answered = () => {}
 
 const ask = (sessionId, toolCall) => new Promise((resolve) => {
@@ -16,13 +17,18 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 })
 
 const handlers = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'fake', version: '1.0.0' }, agentCapabilities: { promptCapabilities: { image: mode === 'sees' } } }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'fake', version: mode.startsWith('rules') ? '2.0.0' : '1.0.0' }, agentCapabilities: { promptCapabilities: { image: mode === 'sees' } } }),
   'session/new': (params) => {
     if (mode === 'signed-out') throw { code: -32000, message: 'Authentication required' }
     cwd = params.cwd
     const models = [{ value: 'a/one', name: 'A / One' }, { value: 'a/two', name: 'A / Two' }]
     if (mode === 'no-models') models.length = 0
-    return { sessionId: 's', configOptions: [{ id: 'model', category: 'model', name: 'Model', type: 'select', currentValue: 'a/one', options: models }] }
+    // Like opencode on a slow computer, which has loaded our rules by the second time it's asked, and all its models by the third.
+    opened++
+    if (mode === 'rules-late' && opened < 3) models.pop()
+    const agent = mode === 'rules-late' && opened >= 2 ? 'tributary' : 'build'
+    const modes = mode.startsWith('rules') ? [{ id: 'mode', category: 'mode', name: 'Mode', type: 'select', currentValue: agent, options: [{ value: agent, name: agent }] }] : []
+    return { sessionId: 's', configOptions: [...modes, { id: 'model', category: 'model', name: 'Model', type: 'select', currentValue: 'a/one', options: models }] }
   },
   'session/set_config_option': ({ value }) => { text('s', `[${value}]`); return { configOptions: [] } },
   'session/prompt': async ({ sessionId, prompt }) => {

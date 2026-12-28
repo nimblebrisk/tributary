@@ -11,6 +11,8 @@ import { Reply } from './steps'
 import { ProviderError, withoutImages, type GenerateRequest, type GenerateResult, type Provider, type Usage } from './types'
 
 const START_TIMEOUT = 60_000
+/** How long an agent may take to load its settings, with our rules among them. */
+const SETTINGS_PATIENCE = 20_000
 const STOP_GRACE = 1000
 const DEFAULT_MODEL = 'default'
 const SIGN_IN_NEEDED = -32000
@@ -27,6 +29,8 @@ interface Session {
 interface Handlers {
   /** Whether it may change files in the folder it was given. */
   canEdit: boolean
+  /** The model it will be asked to use. */
+  model?: string
   onText?(text: string): void
   onTool?(call: ToolCall): void
   onBlocked?(what: string): void
@@ -41,7 +45,7 @@ interface Handlers {
  * its own tools, so it works on a copy of the folder instead of getting Tributary's.
  */
 export class AgentProvider implements Provider {
-  constructor(private readonly connection: Connection, private readonly scratch: string) {}
+  constructor(private readonly connection: Connection, private readonly scratch: string, private readonly patience = SETTINGS_PATIENCE) {}
 
   private get label(): string {
     return this.connection.label
@@ -83,6 +87,7 @@ export class AgentProvider implements Provider {
     let cost: number | undefined
     const handlers: Handlers = {
       canEdit,
+      model: request.model,
       onSign: request.onSign,
       onText: (text) => reply.add(text),
       onTool: (call) => {
@@ -156,17 +161,34 @@ export class AgentProvider implements Provider {
         if (known && Number.parseInt(version.replace(/^v/, '')) !== known.testedMajor) {
           throw new ProviderError('other', `${APP_NAME} works with ${this.label} version ${known.testedMajor}, but found ${version || 'an unknown version'}. It can't be sure of keeping other versions within bounds.`)
         }
-        const { sessionId, configOptions } = await context.request('session/new', { cwd: dir, mcpServers: [] })
-        if (known && currentChoice(configOptions ?? [], 'mode') !== RULED_AGENT) {
+        const open = () => context.request('session/new', { cwd: dir, mcpServers: [] })
+        // These sessions belong to this app, so don't leave them in the agent's own history.
+        const forget = async (sessionId: string): Promise<void> => {
+          if (agentCapabilities?.sessionCapabilities?.delete) {
+            await Promise.race([context.request('session/delete', { sessionId }).catch(() => {}), wait(STOP_GRACE)])
+          }
+        }
+        const isRuled = (): boolean => !known || currentChoice(configOptions ?? [], 'mode') === RULED_AGENT
+        const hasModel = (): boolean => {
+          const model = modelsIn(configOptions ?? [])
+          return !known || !model || !handlers.model || [DEFAULT_MODEL, model.current, ...model.options.map(({ id }) => id)].includes(handlers.model)
+        }
+        let { sessionId, configOptions } = await open()
+        // On a slow or busy computer, opencode answers before it has read its settings. Ask again until it has.
+        for (const end = Date.now() + this.patience; !(isRuled() && hasModel()) && Date.now() < end;) {
+          await forget(sessionId)
+          await wait(500)
+          signal.throwIfAborted()
+          ;({ sessionId, configOptions } = await open())
+        }
+        if (!isRuled()) {
+          await forget(sessionId)
           throw new ProviderError('other', `${this.label} didn't accept ${APP_NAME}'s safety rules, so it wasn't given any work.`)
         }
         try {
           return await use({ context, id: sessionId, model: modelsIn(configOptions ?? []), takesImages: agentCapabilities?.promptCapabilities?.image === true })
         } finally {
-          // These sessions belong to this app, so don't leave them in the agent's own history.
-          if (agentCapabilities?.sessionCapabilities?.delete) {
-            await Promise.race([context.request('session/delete', { sessionId }).catch(() => {}), wait(STOP_GRACE)])
-          }
+          await forget(sessionId)
         }
       })
       work.catch(() => {})
