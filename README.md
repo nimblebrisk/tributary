@@ -31,9 +31,12 @@ Once the packages are installed, `node --run dev` does the same thing without np
 1. Run `node scripts/update-prices.mjs`, change `version` in `package.json` and `package-lock.json`, and commit.
 2. Push a tag with the same version, such as `v0.2.0`.
 3. GitHub tests the app on Windows, macOS and Linux, builds the installers, and opens each finished app to check that it
-   works. Then it puts the installers in a draft release. Pictures of each window are kept with the run for five days.
+   works, including when an AI never answers. Then it puts the installers in a draft release. Pictures of each window are kept with the run for five days.
 4. Look it over and publish the draft from the Releases page. People who already have the app are then told about it,
    unless you mark it as a pre-release.
+
+The same run has the real opencode and Kilo edit files on each system, and has small real AIs answer together and describe a
+picture. Those don't hold up the installers, so look at how they went before you publish.
 
 To build and check without making a release, start **Release** by hand from the Actions page. The ARM
 versions for Windows and Linux are built but not opened.
@@ -116,13 +119,16 @@ Tributary can also give tasks to coding agents installed on your computer, over 
 | Runs commands or uses the web | No | Tributary can't prevent it |
 | Opens files outside your folder | No | Tributary can't prevent it |
 
+With [Node.js](https://nodejs.org), `npm install -g @opencode/cli @kilocode/cli` installs both. In Windows PowerShell, type
+`npm.cmd` instead of `npm`. The older `opencode-ai` package is version 1, which Tributary can't use.
+
 - An agent works on a temporary copy of your folder, without secrets, ignored files or agent settings such as
   `opencode.json` and `.claude`. Its edits come back to you for review like any others.
 - Only text edits come back. Other files it makes are left out, and files it deletes are kept. You're told about both.
 - opencode and Kilo are held to rules that Tributary writes into the copy, and get no work unless they've loaded them.
-- Kilo normally copies each session to your Kilo account if you're signed in. Tributary turns that off for its own work.
   Other major versions are refused, since the rules may not work there. To support a new one, update
   `src/main/agents/known.ts` and run `npm run test:agents`, which has a scripted model try to break out.
+- Kilo normally copies each session to your Kilo account if you're signed in. Tributary turns that off for its own work.
 - Folders with more than 100 MB of readable files are too big to copy.
 
 ## Costs and the spending limit
