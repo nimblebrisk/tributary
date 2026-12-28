@@ -30,7 +30,13 @@ try {
   const portFile = join(profile, 'DevToolsActivePort')
   const port = await until('the app to start', () => {
     if (ended) throw new Error(`The app closed: ${ended}.`)
-    return existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[0]
+    try {
+      return readFileSync(portFile, 'utf8').split('\n')[0]
+    } catch (error) {
+      // Not there yet, or Windows has it locked while the app is still writing it.
+      if (['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) return null
+      throw error
+    }
   })
   const page = await until('the window', async () =>
     (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(({ type, url }) => type === 'page' && url.startsWith('file:')))
